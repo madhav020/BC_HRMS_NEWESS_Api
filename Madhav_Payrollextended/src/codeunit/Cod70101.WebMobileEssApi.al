@@ -76,7 +76,9 @@ codeunit 70101 "WebMobile Ess Api"
         EmployeeObj.Add('Post Code/City', Employee."D01 Post Code");
         EmployeeObj.Add('City', Employee."D01 City");
         EmployeeObj.Add('State Code', Employee."D01 State Code");
+        EmployeeObj.Add('Employee Status', format(Employee."D01 Employee Status"));
         EmployeeObj.Add('Employment Date', Employee."D01 Employment Date");
+        EmployeeObj.Add('Conformation Date', Employee."D01 Confirmation Date");
         EmployeeObj.Add('Base Location', Employee."D01 Base Location");
         EmployeeObj.Add('Current Location', Employee."D01 Current Location");
         EmployeeObj.Add('Department Code', Employee."D01 Global Dimension 1 Code");
@@ -115,6 +117,14 @@ codeunit 70101 "WebMobile Ess Api"
         EmployeeObj.Add('Spouse Name', Employee."D01 Spouse Name");
         EmployeeObj.Add('Blood Group', Format(Employee."D01 Blood Group"));
         EmployeeObj.Add('Notice Period', Format(Employee."D01 Notice Period"));
+        EmployeeObj.Add('Bank Name', Employee."D01 Bank Name");
+        EmployeeObj.Add('Bank Branch', Employee."D01 Bank Branch");
+        EmployeeObj.Add('Bank IFSC No.', Employee."D01 Bank IFSC No.");
+        EmployeeObj.Add('Aadhar Card Number', Employee."D01 Bank Account No.");
+        EmployeeObj.Add('PAN Number', Employee."D01 Aadhaar Card No.");
+        EmployeeObj.Add('UAN Number', Employee."D01 UAN No");
+        EmployeeObj.Add('PF number', Employee."D01 PF No.");
+        EmployeeObj.Add('ESIC Number', Employee."D01 ESI No.");
 
         JsonObj.Add('employee', EmployeeObj);
 
@@ -243,7 +253,9 @@ codeunit 70101 "WebMobile Ess Api"
         EmployeeObj.Add('Post Code/City', Employee."D01 Post Code");
         EmployeeObj.Add('City', Employee."D01 City");
         EmployeeObj.Add('State Code', Employee."D01 State Code");
+        EmployeeObj.Add('Employee Status', format(Employee."D01 Employee Status"));
         EmployeeObj.Add('Employment Date', Employee."D01 Employment Date");
+        EmployeeObj.Add('Conformation Date', Employee."D01 Confirmation Date");
         EmployeeObj.Add('Base Location', Employee."D01 Base Location");
         EmployeeObj.Add('Current Location', Employee."D01 Current Location");
         EmployeeObj.Add('Department Code', Employee."D01 Global Dimension 1 Code");
@@ -282,6 +294,15 @@ codeunit 70101 "WebMobile Ess Api"
         EmployeeObj.Add('Spouse Name', Employee."D01 Spouse Name");
         EmployeeObj.Add('Blood Group', Format(Employee."D01 Blood Group"));
         EmployeeObj.Add('Notice Period', Format(Employee."D01 Notice Period"));
+        EmployeeObj.Add('Bank Name', Employee."D01 Bank Name");
+        EmployeeObj.Add('Bank Branch', Employee."D01 Bank Branch");
+        EmployeeObj.Add('Bank IFSC No.', Employee."D01 Bank IFSC No.");
+        EmployeeObj.Add('Aadhar Card Number', Employee."D01 Bank Account No.");
+        EmployeeObj.Add('PAN Number', Employee."D01 Aadhaar Card No.");
+        EmployeeObj.Add('UAN Number', Employee."D01 UAN No");
+        EmployeeObj.Add('PF number', Employee."D01 PF No.");
+        EmployeeObj.Add('ESIC Number', Employee."D01 ESI No.");
+        EmployeeObj.Add('Job Title', Employee."D01 Job Title");
 
 
         // Convert object to token
@@ -2204,7 +2225,7 @@ codeunit 70101 "WebMobile Ess Api"
         exit(Apihelper.CreateResponse(true, 'Attendance Regularization ' + AttendanceRequestNo + ' created and sent for approval successfully.', '', DataToken));
     end;
 
-    procedure GetPendingRegularizationRequests(EmployeeNo: Code[20]): Text
+    procedure GetRegularizationRequests(EmployeeNo: Code[20]): Text
     var
         TimesheetRegularization: Record "D01 HR TimesheetRegularization";
         Employee: Record "D01 HR Employee";
@@ -2218,7 +2239,8 @@ codeunit 70101 "WebMobile Ess Api"
 
         TimesheetRegularization.Reset();
         TimesheetRegularization.SetRange("D01 Employee No.", EmployeeNo);
-        TimesheetRegularization.SetRange("D01 Status", TimesheetRegularization."D01 Status"::"Pending Approval");
+        // TimesheetRegularization.SetRange("D01 Status", TimesheetRegularization."D01 Status"::"Pending Approval");
+        TimesheetRegularization.SetFilter("D01 Status", '%1|%2|%3', TimesheetRegularization."D01 Status"::"Pending Approval", TimesheetRegularization."D01 Status"::Approved, TimesheetRegularization."D01 Status"::Rejected);
 
         if TimesheetRegularization.FindSet() then
             repeat
@@ -2243,48 +2265,7 @@ codeunit 70101 "WebMobile Ess Api"
         DataToken := JsonArray.AsToken();
 
         exit(
-            ApiHelper.CreateResponse(true, 'Pending regularization requests retrieved successfully.', 'data', DataToken));
-    end;
-
-    procedure GetApproveRejectRegularizationRequests(EmployeeNo: Code[20]): Text
-    var
-        TimesheetRegularization: Record "D01 HR TimesheetRegularization";
-        Employee: Record "D01 HR Employee";
-        ApiHelper: Codeunit "D01 Api Helper";
-        JsonObj: JsonObject;
-        JsonArray: JsonArray;
-        DataToken: JsonToken;
-
-    begin
-        Clear(JsonArray);
-
-        TimesheetRegularization.Reset();
-        TimesheetRegularization.SetRange("D01 Employee No.", EmployeeNo);
-
-        TimesheetRegularization.SetFilter("D01 Status", '%1|%2', TimesheetRegularization."D01 Status"::Approved, TimesheetRegularization."D01 Status"::Rejected);
-
-        if TimesheetRegularization.FindSet() then
-            repeat
-                Clear(JsonObj);
-                JsonObj.Add('No.', TimesheetRegularization."D01 No.");
-
-                JsonObj.Add('Document Type', Format(TimesheetRegularization."D01 Document Type"));
-
-                JsonObj.Add('Timesheet Date', TimesheetRegularization."D01 Timesheet Date");
-
-                JsonObj.Add('In Time', Format(TimesheetRegularization."D01 In Time"));
-
-                JsonObj.Add('Out Time', Format(TimesheetRegularization."D01 Out Time"));
-
-                JsonObj.Add('Status', Format(TimesheetRegularization."D01 Status"));
-
-                JsonArray.Add(JsonObj);
-
-            until TimesheetRegularization.Next() = 0;
-
-        DataToken := JsonArray.AsToken();
-
-        exit(ApiHelper.CreateResponse(true, 'Approved and rejected regularization requests retrieved successfully.', 'data', DataToken));
+            ApiHelper.CreateResponse(true, 'regularization requests retrieved successfully.', 'data', DataToken));
     end;
 
     procedure LeaveRequestApproval(No: Code[20]; Status: Boolean): Text
@@ -2586,7 +2567,7 @@ codeunit 70101 "WebMobile Ess Api"
         end;
     end;
 
-    procedure AttendanceRegularizationApproval(No: Code[20];IsApproved: Boolean): Text
+    procedure AttendanceRegularizationApproval(No: Code[20]; IsApproved: Boolean): Text
     var
         AttendRegular: Record "D01 HR TimesheetRegularization";
         HRDailyTimesheet: Record "D01 HR Daily Timesheet";
@@ -2597,24 +2578,24 @@ codeunit 70101 "WebMobile Ess Api"
     begin
         // Validate Document No.
         if No = '' then
-            exit(ApiHelper.CreateResponse(false,'Regularization Document No. is required.','',DataToken));
+            exit(ApiHelper.CreateResponse(false, 'Regularization Document No. is required.', '', DataToken));
 
         // Find Regularization Document
         AttendRegular.Reset();
         AttendRegular.SetRange("D01 No.", No);
 
         if not AttendRegular.FindFirst() then
-            exit(ApiHelper.CreateResponse(false,StrSubstNo('Regularization Document %1 not found.',No),'',DataToken));
+            exit(ApiHelper.CreateResponse(false, StrSubstNo('Regularization Document %1 not found.', No), '', DataToken));
 
         if IsApproved then begin
 
             if AttendRegular."D01 Status" <>
                AttendRegular."D01 Status"::"Pending Approval" then
-                exit(ApiHelper.CreateResponse(false,'Document must be in Pending Approval status.','',DataToken));
+                exit(ApiHelper.CreateResponse(false, 'Document must be in Pending Approval status.', '', DataToken));
 
             AttendRegular.CheckLeaveRequestApproval(AttendRegular);
 
-            AttendRegular."D01 Status" :=AttendRegular."D01 Status"::Approved;
+            AttendRegular."D01 Status" := AttendRegular."D01 Status"::Approved;
 
             AttendRegular.Modify();
 
@@ -2626,14 +2607,14 @@ codeunit 70101 "WebMobile Ess Api"
         else begin
 
             HRDailyTimesheet.Reset();
-            HRDailyTimesheet.SetRange("D01 Employee No.",AttendRegular."D01 Employee No.");
-            HRDailyTimesheet.SetRange("D01 Date",AttendRegular."D01 Timesheet Date");
+            HRDailyTimesheet.SetRange("D01 Employee No.", AttendRegular."D01 Employee No.");
+            HRDailyTimesheet.SetRange("D01 Date", AttendRegular."D01 Timesheet Date");
 
             if HRDailyTimesheet.FindFirst() then begin
 
                 if HRDailyTimesheet."D01 Status" =
                    HRDailyTimesheet."D01 Status"::Locked then
-                    exit(ApiHelper.CreateResponse(false,'Timesheet is Under Locked Stage.','',DataToken));
+                    exit(ApiHelper.CreateResponse(false, 'Timesheet is Under Locked Stage.', '', DataToken));
 
                 Clear(HRDailyTimesheet."D01 Timesheet Regulariz No.");
 
@@ -2646,9 +2627,9 @@ codeunit 70101 "WebMobile Ess Api"
                     Clear(HRDailyTimesheet."D01 Actual Duration (Hrs)");
                     Clear(HRDailyTimesheet."D01 Reason");
 
-                    HRDailyTimesheet.Validate("D01 Actual In-Time",AttendRegular."D01 Actual In Time");
+                    HRDailyTimesheet.Validate("D01 Actual In-Time", AttendRegular."D01 Actual In Time");
 
-                    HRDailyTimesheet.Validate("D01 Actual Out-Time",AttendRegular."D01 Actual Out Time");
+                    HRDailyTimesheet.Validate("D01 Actual Out-Time", AttendRegular."D01 Actual Out Time");
 
                     HRDailyTimesheet.TestField("D01 Shift Code");
 
@@ -2657,7 +2638,7 @@ codeunit 70101 "WebMobile Ess Api"
                         if HRDailyTimesheet."D01 Half Day" <> HRDailyTimesheet."D01 Half Day"::" " then begin
 
                             HRShift.Reset();
-                            HRShift.SetRange("D01 Code",HRDailyTimesheet."D01 Shift Code");
+                            HRShift.SetRange("D01 Code", HRDailyTimesheet."D01 Shift Code");
 
                             if HRShift.FindFirst() then begin
 
@@ -2671,12 +2652,12 @@ codeunit 70101 "WebMobile Ess Api"
 
                     end else begin
 
-                        HRDailyTimesheet.Validate("D01 Timesheet Type",HRDailyTimesheet."D01 Timesheet Type"::Absence);
+                        HRDailyTimesheet.Validate("D01 Timesheet Type", HRDailyTimesheet."D01 Timesheet Type"::Absence);
 
-                        HRDailyTimesheet.Validate("D01 Half Day",HRDailyTimesheet."D01 Half Day"::" ");
+                        HRDailyTimesheet.Validate("D01 Half Day", HRDailyTimesheet."D01 Half Day"::" ");
 
                         HRShift.Reset();
-                        HRShift.SetRange("D01 Code",HRDailyTimesheet."D01 Shift Code");
+                        HRShift.SetRange("D01 Code", HRDailyTimesheet."D01 Shift Code");
 
                         if HRShift.FindFirst() then begin
 
@@ -2688,9 +2669,9 @@ codeunit 70101 "WebMobile Ess Api"
                                  HRShift."D01 Full Day Hours")
                             then begin
 
-                                HRDailyTimesheet."D01 Timesheet Type" :=HRDailyTimesheet."D01 Timesheet Type"::Presence;
+                                HRDailyTimesheet."D01 Timesheet Type" := HRDailyTimesheet."D01 Timesheet Type"::Presence;
 
-                                HRDailyTimesheet."D01 Half Day" :=HRDailyTimesheet."D01 Half Day"::"Half Day Presence";
+                                HRDailyTimesheet."D01 Half Day" := HRDailyTimesheet."D01 Half Day"::"Half Day Presence";
 
                                 HRDailyTimesheet.TestStatus();
                                 HRDailyTimesheet.CheckLeave();
@@ -2699,7 +2680,7 @@ codeunit 70101 "WebMobile Ess Api"
 
                             if HRDailyTimesheet."D01 Actual Duration (Hrs)" >= HRShift."D01 Full Day Hours" then begin
 
-                                HRDailyTimesheet.Validate("D01 Timesheet Type",HRDailyTimesheet."D01 Timesheet Type"::Presence);
+                                HRDailyTimesheet.Validate("D01 Timesheet Type", HRDailyTimesheet."D01 Timesheet Type"::Presence);
 
                                 HRDailyTimesheet."D01 Half Day" := HRDailyTimesheet."D01 Half Day"::" ";
                             end;
@@ -2722,8 +2703,8 @@ codeunit 70101 "WebMobile Ess Api"
             Status := 'Rejected';
         end;
 
-        exit(ApiHelper.CreateResponse(true,StrSubstNo('Attendance regularization %1 successfully.',Status),'',DataToken));
+        exit(ApiHelper.CreateResponse(true, StrSubstNo('Attendance regularization %1 successfully.', Status), '', DataToken));
     end;
-    
+
 
 }
