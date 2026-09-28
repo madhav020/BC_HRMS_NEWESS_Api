@@ -2039,6 +2039,81 @@ codeunit 70101 "WebMobile Ess Api"
         exit(ApiHelper.CreateResponse(false, 'No helpdesk ticket found.', '', DataToken));
     end;
 
+    procedure GetAssignedHelpdeskTickets(EmployeeNo: Code[20]): Text
+    var
+        HelpdeskTicket: Record "D01 HR Helpdesk Ticket";
+        ApiHelper: Codeunit "D01 Api Helper";
+        TicketObj: JsonObject;
+        TicketArray: JsonArray;
+        DataToken: JsonToken;
+    begin
+        Clear(TicketArray);
+        Clear(DataToken);
+
+        if EmployeeNo = '' then
+            exit(ApiHelper.CreateResponse(false,'Employee No. is required.','',DataToken));
+
+        HelpdeskTicket.Reset();
+
+        if HelpdeskTicket.FindSet() then begin
+            repeat
+                if (HelpdeskTicket."D01 Ticket Assigned To" = EmployeeNo) or
+                   (HelpdeskTicket."D01 Ticket Reassigned To" = EmployeeNo)
+                then begin
+
+                    Clear(TicketObj);
+
+                    TicketObj.Add('ticketNo',HelpdeskTicket."D01 Ticket No.");
+
+                    TicketObj.Add('ticketDate',Format( HelpdeskTicket."D01 Ticket Date",0,'<Year4>-<Month,2>-<Day,2>'));
+
+                    TicketObj.Add('employeeNo',HelpdeskTicket."D01 Employee No.");
+
+                    TicketObj.Add('employeeName',HelpdeskTicket."D01 Employee Name");
+
+                    TicketObj.Add('categoryCode',HelpdeskTicket."D01 Code");
+
+                    TicketObj.Add('description',HelpdeskTicket."D01 Description");
+
+                    TicketObj.Add('ticketDueDate',Format(HelpdeskTicket."D01 Ticket Due Date",0,'<Year4>-<Month,2>-<Day,2>'));
+
+                    TicketObj.Add('assistanceRequired',HelpdeskTicket."D01 Assistance Required");
+
+                    TicketObj.Add('status',Format(HelpdeskTicket."D01 Status"));
+
+                    TicketObj.Add('ticketAssignedTo',HelpdeskTicket."D01 Ticket Assigned To");
+
+                    TicketObj.Add('ticketAssignedToName',HelpdeskTicket."D01 Ticket Assigned To Name");
+
+                    TicketObj.Add('ticketReassignedTo',HelpdeskTicket."D01 Ticket Reassigned To");
+
+                    TicketObj.Add('ticketReassignedToName',HelpdeskTicket."D01 Ticket Reassigned To Name");
+
+                    TicketObj.Add('ticketReassignedComment',HelpdeskTicket."D01 Ticket Reassigned Comment");
+
+                    TicketObj.Add('ticketResolvedBy',HelpdeskTicket."D01 Ticket Resolved By");
+
+                    TicketObj.Add('ticketResolvedByName',HelpdeskTicket."D01 Ticket Resolved By Name");
+
+                    TicketObj.Add('ticketResolutionComments',HelpdeskTicket."D01 Ticket Resolution Comments");
+
+                    TicketArray.Add(TicketObj);
+                end;
+
+            until HelpdeskTicket.Next() = 0;
+
+            if TicketArray.Count > 0 then begin
+                DataToken := TicketArray.AsToken();
+
+                exit(ApiHelper.CreateResponse(true,'Assigned helpdesk tickets fetched successfully.','tickets',DataToken));
+            end;
+        end;
+
+        Clear(DataToken);
+
+        exit(ApiHelper.CreateResponse(false,'No helpdesk tickets assigned to or reassigned to this employee were found.','',DataToken));
+    end;
+
     procedure GetEmployeeAttendance(EmployeeNo: Code[20]; StartDate: Date; EndDate: Date): Text
     var
         DailyTimesheet: Record "D01 HR Daily Timesheet";
@@ -2321,43 +2396,192 @@ codeunit 70101 "WebMobile Ess Api"
         exit(ApiHelper.CreateResponse(true, 'Leave Request rejected successfully.', 'data', DataToken));
     end;
 
+    // procedure GetReporteeLeaveRequests(EmployeeNo: Code[20]) ResponseText: Text
+    // var
+    //     Employee: Record "D01 HR Employee";
+    //     LeaveHeader: Record "D01 HR Leave Request";
+    //     LeaveLine: Record "D01 HR Leave Request Line";
+    //     Leavedes: Record "D01 HR Leave";
+
+
+    //     ApiHelper: Codeunit "D01 Api Helper";
+
+    //     DataObj: JsonObject;
+    //     ReporteeObj: JsonObject;
+    //     LeaveObj: JsonObject;
+    //     AppliedLeaveObj: JsonObject;
+
+    //     ReporteesArray: JsonArray;
+    //     LeaveRequestsArray: JsonArray;
+    //     AppliedLeavesArray: JsonArray;
+
+    //     DataToken: JsonToken;
+    //     HasReporteeLeaveRequest: Boolean;
+    // begin
+
+    //     Employee.Reset();
+    //     Employee.SetRange("D01 No.", EmployeeNo);
+
+    //     if not Employee.FindFirst() then
+    //         exit(ApiHelper.CreateResponse(false, 'Employee not found.', '', DataToken));
+
+    //     Employee.Reset();
+    //     Employee.SetRange("D01 Reporting Manager", EmployeeNo);
+
+    //     if Employee.FindSet() then begin
+    //         repeat
+    //             Clear(ReporteeObj);
+    //             Clear(LeaveRequestsArray);
+
+    //             LeaveHeader.Reset();
+    //             LeaveHeader.SetRange("D01 Employee No.", Employee."D01 No.");
+    //             LeaveHeader.SetRange("D01 Status", LeaveHeader."D01 Status"::"Pending Approval");
+
+    //             if LeaveHeader.FindSet() then begin
+    //                 HasReporteeLeaveRequest := true;
+
+    //                 ReporteeObj.Add('employeeNo', Employee."D01 No.");
+    //                 ReporteeObj.Add('employeeName', Employee."D01 Full Name");
+
+    //                 repeat
+    //                     Clear(LeaveObj);
+    //                     Clear(AppliedLeavesArray);
+
+    //                     LeaveObj.Add('No', LeaveHeader."D01 No.");
+    //                     LeaveObj.Add('Status', Format(LeaveHeader."D01 Status"));
+    //                     LeaveObj.Add('DocumentDate', Format(LeaveHeader."D01 Document Date", 0, 9));
+
+    //                     LeaveHeader.CalcFields("D01 Total Leave");
+    //                     LeaveObj.Add('TotalLeave', LeaveHeader."D01 Total Leave");
+
+    //                     LeaveLine.Reset();
+    //                     LeaveLine.SetRange("D01 Document No.", LeaveHeader."D01 No.");
+
+    //                     if LeaveLine.FindSet() then begin
+    //                         repeat
+    //                             Clear(AppliedLeaveObj);
+
+    //                             LeaveLine.CalcFields("D01 Leave");
+    //                             LeaveLine.CalcFields("D01 Reason");
+
+    //                             AppliedLeaveObj.Add('LeaveCode', LeaveLine."D01 Leave Code");
+
+    //                             if Leavedes.Get(LeaveLine."D01 Leave Code") then
+    //                                 AppliedLeaveObj.Add(
+    //                                     'Description',
+    //                                     Leavedes."D01 Description"
+    //                                 )
+    //                             else
+    //                                 AppliedLeaveObj.Add(
+    //                                     'Description',
+    //                                     ''
+    //                                 );
+
+    //                             AppliedLeaveObj.Add(
+    //                                 'StartDate',
+    //                                 Format(LeaveLine."D01 Start Date", 0, 9)
+    //                             );
+
+    //                             AppliedLeaveObj.Add(
+    //                                 'EndDate',
+    //                                 Format(LeaveLine."D01 End Date", 0, 9)
+    //                             );
+
+    //                             AppliedLeaveObj.Add(
+    //                                 'Reason',
+    //                                 LeaveLine."D01 Reason"
+    //                             );
+
+    //                             AppliedLeaveObj.Add(
+    //                                 'Leave',
+    //                                 LeaveLine."D01 Leave"
+    //                             );
+
+    //                             AppliedLeavesArray.Add(AppliedLeaveObj);
+
+    //                         until LeaveLine.Next() = 0;
+    //                     end;
+
+    //                     LeaveObj.Add(
+    //                         'AppliedLeaves',
+    //                         AppliedLeavesArray
+    //                     );
+
+    //                     LeaveRequestsArray.Add(LeaveObj);
+
+    //                 until LeaveHeader.Next() = 0;
+
+    //                 ReporteeObj.Add(
+    //                     'LeaveRequests',
+    //                     LeaveRequestsArray
+    //                 );
+
+    //                 ReporteesArray.Add(ReporteeObj);
+
+    //             end;
+
+    //         until Employee.Next() = 0;
+    //     end;
+
+    //     // Response
+    //     DataObj.Add('ManagerNo', EmployeeNo);
+    //     DataObj.Add('Reportees', ReporteesArray);
+
+    //     DataToken := DataObj.AsToken();
+    //     if HasReporteeLeaveRequest then begin
+
+    //         exit(
+    //             ApiHelper.CreateResponse(
+    //                 true,
+    //                 'Reportee leave requests fetched successfully.',
+    //                 'data',
+    //                 DataToken
+    //             )
+    //         );
+    //     end else begin
+
+    //         exit(
+    //             ApiHelper.CreateResponse(
+    //                 true,
+    //                 'No Pending Leave Requests found for Reportees',
+    //                 'data',
+    //                 DataToken
+    //             )
+    //         );
+    //     end;
+    // end;
     procedure GetReporteeLeaveRequests(EmployeeNo: Code[20]) ResponseText: Text
     var
         Employee: Record "D01 HR Employee";
         LeaveHeader: Record "D01 HR Leave Request";
         LeaveLine: Record "D01 HR Leave Request Line";
         Leavedes: Record "D01 HR Leave";
-
-
         ApiHelper: Codeunit "D01 Api Helper";
-
-        DataObj: JsonObject;
-        ReporteeObj: JsonObject;
+        ResponseObj: JsonObject;
         LeaveObj: JsonObject;
         AppliedLeaveObj: JsonObject;
-
-        ReporteesArray: JsonArray;
-        LeaveRequestsArray: JsonArray;
+        RequestsArray: JsonArray;
         AppliedLeavesArray: JsonArray;
-
+        AttachmentsArray: JsonArray;
         DataToken: JsonToken;
         HasReporteeLeaveRequest: Boolean;
     begin
 
+        // Check Manager Employee
         Employee.Reset();
         Employee.SetRange("D01 No.", EmployeeNo);
 
         if not Employee.FindFirst() then
             exit(ApiHelper.CreateResponse(false, 'Employee not found.', '', DataToken));
 
+        // Get Reportees
         Employee.Reset();
         Employee.SetRange("D01 Reporting Manager", EmployeeNo);
 
         if Employee.FindSet() then begin
             repeat
-                Clear(ReporteeObj);
-                Clear(LeaveRequestsArray);
 
+                // Get Pending Approval Leave Requests
                 LeaveHeader.Reset();
                 LeaveHeader.SetRange("D01 Employee No.", Employee."D01 No.");
                 LeaveHeader.SetRange("D01 Status", LeaveHeader."D01 Status"::"Pending Approval");
@@ -2365,25 +2589,33 @@ codeunit 70101 "WebMobile Ess Api"
                 if LeaveHeader.FindSet() then begin
                     HasReporteeLeaveRequest := true;
 
-                    ReporteeObj.Add('employeeNo', Employee."D01 No.");
-                    ReporteeObj.Add('employeeName', Employee."D01 Full Name");
-
                     repeat
+
                         Clear(LeaveObj);
                         Clear(AppliedLeavesArray);
+                        Clear(AttachmentsArray);
 
                         LeaveObj.Add('No', LeaveHeader."D01 No.");
+
+                        LeaveObj.Add('employeeNo', Employee."D01 No.");
+
+                        LeaveObj.Add('employeeName', Employee."D01 Full Name");
+
                         LeaveObj.Add('Status', Format(LeaveHeader."D01 Status"));
+
                         LeaveObj.Add('DocumentDate', Format(LeaveHeader."D01 Document Date", 0, 9));
 
                         LeaveHeader.CalcFields("D01 Total Leave");
+
                         LeaveObj.Add('TotalLeave', LeaveHeader."D01 Total Leave");
+
 
                         LeaveLine.Reset();
                         LeaveLine.SetRange("D01 Document No.", LeaveHeader."D01 No.");
 
                         if LeaveLine.FindSet() then begin
                             repeat
+
                                 Clear(AppliedLeaveObj);
 
                                 LeaveLine.CalcFields("D01 Leave");
@@ -2391,89 +2623,51 @@ codeunit 70101 "WebMobile Ess Api"
 
                                 AppliedLeaveObj.Add('LeaveCode', LeaveLine."D01 Leave Code");
 
-                                if Leavedes.Get(LeaveLine."D01 Leave Code") then
-                                    AppliedLeaveObj.Add(
-                                        'Description',
-                                        Leavedes."D01 Description"
-                                    )
-                                else
-                                    AppliedLeaveObj.Add(
-                                        'Description',
-                                        ''
-                                    );
+                                if Leavedes.Get(LeaveLine."D01 Leave Code") then begin
+                                    AppliedLeaveObj.Add('Description', Leavedes."D01 Description");
+                                end else begin
+                                    AppliedLeaveObj.Add('Description', '');
+                                end;
 
-                                AppliedLeaveObj.Add(
-                                    'StartDate',
-                                    Format(LeaveLine."D01 Start Date", 0, 9)
-                                );
+                                AppliedLeaveObj.Add('StartDate', Format(LeaveLine."D01 Start Date", 0, 9));
 
-                                AppliedLeaveObj.Add(
-                                    'EndDate',
-                                    Format(LeaveLine."D01 End Date", 0, 9)
-                                );
+                                AppliedLeaveObj.Add('EndDate', Format(LeaveLine."D01 End Date", 0, 9));
 
-                                AppliedLeaveObj.Add(
-                                    'Reason',
-                                    LeaveLine."D01 Reason"
-                                );
+                                AppliedLeaveObj.Add('Reason', LeaveLine."D01 Reason");
 
-                                AppliedLeaveObj.Add(
-                                    'Leave',
-                                    LeaveLine."D01 Leave"
-                                );
+                                AppliedLeaveObj.Add('Leave', LeaveLine."D01 Leave");
 
                                 AppliedLeavesArray.Add(AppliedLeaveObj);
 
                             until LeaveLine.Next() = 0;
                         end;
 
-                        LeaveObj.Add(
-                            'AppliedLeaves',
-                            AppliedLeavesArray
-                        );
+                        LeaveObj.Add('AppliedLeaves', AppliedLeavesArray);
 
-                        LeaveRequestsArray.Add(LeaveObj);
+                        LeaveObj.Add('Attachments', AttachmentsArray);
+
+                        RequestsArray.Add(LeaveObj);
 
                     until LeaveHeader.Next() = 0;
-
-                    ReporteeObj.Add(
-                        'LeaveRequests',
-                        LeaveRequestsArray
-                    );
-
-                    ReporteesArray.Add(ReporteeObj);
-
                 end;
 
             until Employee.Next() = 0;
         end;
 
-        // Response
-        DataObj.Add('ManagerNo', EmployeeNo);
-        DataObj.Add('Reportees', ReporteesArray);
 
-        DataToken := DataObj.AsToken();
+        ResponseObj.Add('success', true);
+
         if HasReporteeLeaveRequest then begin
-
-            exit(
-                ApiHelper.CreateResponse(
-                    true,
-                    'Reportee leave requests fetched successfully.',
-                    'data',
-                    DataToken
-                )
-            );
+            ResponseObj.Add('message', 'Reportee leave requests fetched successfully.');
         end else begin
-
-            exit(
-                ApiHelper.CreateResponse(
-                    true,
-                    'No Pending Leave Requests found for Reportees',
-                    'data',
-                    DataToken
-                )
-            );
+            ResponseObj.Add('message', 'No Pending Leave Requests found for Reportees');
         end;
+
+        ResponseObj.Add('requests', RequestsArray);
+
+        DataToken := ResponseObj.AsToken();
+
+        exit(Format(DataToken));
     end;
 
     procedure GetReporteeAttendaceRegularizationReqs(EmployeeNo: Code[20]) ResponseText: Text
