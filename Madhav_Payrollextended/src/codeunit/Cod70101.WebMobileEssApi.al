@@ -55,7 +55,7 @@ codeunit 70101 "WebMobile Ess Api"
         CleanLoginId: Text;
         CleanMobile: Text;
     begin
-       
+
         if StrLen(LoginId) <= MaxStrLen(Employee."D01 No.") then begin
             Employee.Reset();
             Employee.SetRange("D01 No.", LoginId);
@@ -486,23 +486,70 @@ codeunit 70101 "WebMobile Ess Api"
         // MainObj.WriteTo(ResponseText);
     end;
 
+    // procedure CreateLeaveRequestWithSendForApproval(
+    //     EmployeeNo: Code[20];
+    //     LeaveCode: Code[20];
+    //     Reason: Text[50];
+    //     StartDate: Date;
+    //     EndDate: Date;
+    //     LeaveDetails: Text): Text
+    // var
+    //     HRLeaveRequest: Record "D01 HR Leave Request";
+    //     ApiHelper: Codeunit "D01 Api Helper";
+    //     LeaveDetailsArray: JsonArray;
+    //     ResponseObj: JsonObject;
+    //     ResponseToken: JsonToken;
+    // begin
+    //     if LeaveDetails <> '' then
+    //         if not LeaveDetailsArray.ReadFrom(LeaveDetails) then
+    //             Error('Invalid leaveDetails JSON format.');
+
+    //     if EmployeeNo = '' then
+    //         Error('Employee No. must have a value.');
+    //     if LeaveCode = '' then
+    //         Error('Leave Code must have a value.');
+    //     if Reason = '' then
+    //         Error('Reason must have a value.');
+    //     if StartDate = 0D then
+    //         Error('Start Date must have a value.');
+    //     if EndDate = 0D then
+    //         Error('End Date must have a value.');
+    //     if StartDate > EndDate then
+    //         Error('Start Date cannot be greater than End Date.');
+
+    //     if ProcessLeaveRequest(EmployeeNo, LeaveCode, Reason, StartDate, EndDate, LeaveDetailsArray) then begin
+    //         exit(ApiHelper.CreateResponse(true, 'Leave Request created and sent for approval successfully.', 'data', ResponseToken));
+    //     end else begin
+    //         RollbackLeaveRequest(HRLeaveRequest."D01 No.");
+    //         exit(ApiHelper.CreateResponse(false, GetLastErrorText(), 'data', ResponseToken));
+    //     end;
+    // end;
+
     procedure CreateLeaveRequestWithSendForApproval(
         EmployeeNo: Code[20];
         LeaveCode: Code[20];
         Reason: Text[50];
         StartDate: Date;
         EndDate: Date;
-        LeaveDetails: Text): Text
+        LeaveDetails: Text;
+        Attachments: Text): Text
     var
-        HRLeaveRequest: Record "D01 HR Leave Request";
         ApiHelper: Codeunit "D01 Api Helper";
         LeaveDetailsArray: JsonArray;
+        AttachmentsArray: JsonArray;
         ResponseObj: JsonObject;
         ResponseToken: JsonToken;
+        DocumentNo: Code[20];
+        AttachmentErrorResponse: Text;
     begin
         if LeaveDetails <> '' then
             if not LeaveDetailsArray.ReadFrom(LeaveDetails) then
                 Error('Invalid leaveDetails JSON format.');
+
+        // NEW: Parse attachment JSON.
+        if Attachments <> '' then
+            if not AttachmentsArray.ReadFrom(Attachments) then
+                Error('Invalid attachment JSON format.');
 
         if EmployeeNo = '' then
             Error('Employee No. must have a value.');
@@ -517,12 +564,167 @@ codeunit 70101 "WebMobile Ess Api"
         if StartDate > EndDate then
             Error('Start Date cannot be greater than End Date.');
 
-        if ProcessLeaveRequest(EmployeeNo, LeaveCode, Reason, StartDate, EndDate, LeaveDetailsArray) then begin
-            exit(ApiHelper.CreateResponse(true, 'Leave Request created and sent for approval successfully.', 'data', ResponseToken));
-        end else begin
-            RollbackLeaveRequest(HRLeaveRequest."D01 No.");
-            exit(ApiHelper.CreateResponse(false, GetLastErrorText(), 'data', ResponseToken));
+        DocumentNo := CreateLeaveRequestHeader(
+            EmployeeNo, LeaveCode, StartDate, EndDate, Reason);
+
+        UpdateLeaveRequestHalfDay(DocumentNo, LeaveDetailsArray);
+
+        if Attachments <> '' then begin
+            Clear(AttachmentErrorResponse);
+
+            if not InsertLeaveAttachments(
+                DocumentNo,
+                AttachmentsArray,
+                AttachmentErrorResponse)
+            then begin
+                RollbackLeaveRequest(DocumentNo);
+                exit(AttachmentErrorResponse);
+            end;
         end;
+
+        UpdateLeaveReqSendToApproval(DocumentNo);
+
+        Clear(ResponseObj);
+        ResponseToken := ResponseObj.AsToken();
+
+        exit(ApiHelper.CreateResponse(true, StrSubstNo('Leave Request %1 created and sent for approval successfully.', DocumentNo), '', ResponseToken));
+    end;
+
+
+    local procedure InsertLeaveAttachments(
+        LeaveRequestNo: Code[20];
+        AttachmentsArray: JsonArray;
+        var ErrorResponse: Text): Boolean
+    var
+        AttachmentToken: JsonToken;
+        AttachmentObject: JsonObject;
+        i: Integer;
+    begin
+        Clear(ErrorResponse);
+
+        for i := 0 to AttachmentsArray.Count() - 1 do begin
+            if not AttachmentsArray.Get(i, AttachmentToken) then begin
+                ErrorResponse := StrSubstNo(
+                    'Unable to read attachment at index %1.',
+                    i);
+                exit(false);
+            end;
+
+            if not AttachmentToken.IsObject() then begin
+                ErrorResponse := StrSubstNo(
+                    'Attachment at index %1 must be a JSON object.',
+                    i);
+                exit(false);
+            end;
+
+            AttachmentObject := AttachmentToken.AsObject();
+
+            if not InsertLeaveAttachment(
+                LeaveRequestNo,
+                AttachmentObject,
+                ErrorResponse)
+            then
+                exit(false);
+        end;
+
+        exit(true);
+    end;
+
+    local procedure InsertLeaveAttachment(
+        LeaveRequestNo: Code[20];
+        AttachmentObject: JsonObject;
+        var ErrorResponse: Text): Boolean
+    var
+        LeaveAttachment: Record "D01 Leave Attachment";
+        ApiHelper: Codeunit "D01 Api Helper";
+        ResponseToken: JsonToken;
+        FieldToken: JsonToken;
+    begin
+        Clear(ErrorResponse);
+        Clear(ResponseToken);
+
+        LeaveAttachment.Init();
+
+        // Validate Filename
+        if not AttachmentObject.Get('filename', FieldToken) then begin
+            ErrorResponse := ApiHelper.CreateResponse(
+                false,
+                'Filename is required.',
+                '',
+                ResponseToken);
+            exit(false);
+        end;
+
+        if FieldToken.AsValue().IsNull() or
+           (FieldToken.AsValue().AsText() = '')
+        then begin
+            ErrorResponse := ApiHelper.CreateResponse(
+                false,
+                'Filename cannot be empty.',
+                '',
+                ResponseToken);
+            exit(false);
+        end;
+
+        LeaveAttachment.Filename := CopyStr(
+            FieldToken.AsValue().AsText(),
+            1,
+            MaxStrLen(LeaveAttachment.Filename));
+
+        // Validate Blob Path
+        if not AttachmentObject.Get('blobPath', FieldToken) then begin
+            ErrorResponse := ApiHelper.CreateResponse(
+                false,
+                'Blob path is required.',
+                '',
+                ResponseToken);
+            exit(false);
+        end;
+
+        if FieldToken.AsValue().IsNull() or
+           (FieldToken.AsValue().AsText() = '')
+        then begin
+            ErrorResponse := ApiHelper.CreateResponse(
+                false,
+                'Blob path cannot be empty.',
+                '',
+                ResponseToken);
+            exit(false);
+        end;
+
+        LeaveAttachment."Blob Path" := CopyStr(
+            FieldToken.AsValue().AsText(),
+            1,
+            MaxStrLen(LeaveAttachment."Blob Path"));
+
+        // Optional Content Type
+        if AttachmentObject.Get('contentType', FieldToken) then
+            if not FieldToken.AsValue().IsNull() then
+                LeaveAttachment."Content Type" := CopyStr(
+                    FieldToken.AsValue().AsText(),
+                    1,
+                    MaxStrLen(LeaveAttachment."Content Type"));
+
+        // Optional File Size
+        if AttachmentObject.Get('fileSizeBytes', FieldToken) then
+            if not FieldToken.AsValue().IsNull() then
+                LeaveAttachment."File Size Bytes" :=
+                    FieldToken.AsValue().AsBigInteger();
+
+        // Optional E-Tag
+        if AttachmentObject.Get('eTag', FieldToken) then
+            if not FieldToken.AsValue().IsNull() then
+                LeaveAttachment."E-Tag" := CopyStr(
+                    FieldToken.AsValue().AsText(),
+                    1,
+                    MaxStrLen(LeaveAttachment."E-Tag"));
+
+        // Link attachment to Leave Request
+        LeaveAttachment."Leave Request No." := LeaveRequestNo;
+
+        LeaveAttachment.Insert(true);
+
+        exit(true);
     end;
 
     local procedure ProcessLeaveRequest(
@@ -556,10 +758,27 @@ codeunit 70101 "WebMobile Ess Api"
         LeaveLine.SetRange("D01 Document No.", DocumentNo);
         LeaveLine.DeleteAll(true);
 
+        DeleteLeaveAttachments(DocumentNo);
+
         LeaveHeader.SetRange("D01 No.", DocumentNo);
         if LeaveHeader.FindFirst() then
             LeaveHeader.Delete(true);
     end;
+
+
+    local procedure DeleteLeaveAttachments(
+        LeaveRequestNo: Code[20])
+    var
+        LeaveAttachment: Record "D01 Leave Attachment";
+    begin
+        LeaveAttachment.SetRange(
+            "Leave Request No.",
+            LeaveRequestNo);
+
+        if not LeaveAttachment.IsEmpty() then
+            LeaveAttachment.DeleteAll(true);
+    end;
+
 
     procedure CreateLeaveRequestHeader(
         EmployeeNo: Code[20];
@@ -2613,6 +2832,7 @@ codeunit 70101 "WebMobile Ess Api"
         AttachmentsArray: JsonArray;
         DataToken: JsonToken;
         HasReporteeLeaveRequest: Boolean;
+        LeaveAttachment: Record "D01 Leave Attachment";
     begin
 
         // Check Manager Employee
@@ -2692,7 +2912,33 @@ codeunit 70101 "WebMobile Ess Api"
 
                         LeaveObj.Add('AppliedLeaves', AppliedLeavesArray);
 
+                        Clear(AttachmentsArray);
+
+                        LeaveAttachment.Reset();
+                        LeaveAttachment.SetRange("Leave Request No.",LeaveHeader."D01 No.");
+
+                        if LeaveAttachment.FindSet() then
+                            repeat
+                                Clear(AppliedLeaveObj);
+
+                                AppliedLeaveObj.Add('entryNo',LeaveAttachment."Entry No.");
+
+                                AppliedLeaveObj.Add('filename',LeaveAttachment.Filename);
+
+                                AppliedLeaveObj.Add('contentType',LeaveAttachment."Content Type");
+
+                                AppliedLeaveObj.Add('fileSizeBytes',LeaveAttachment."File Size Bytes");
+
+                                AppliedLeaveObj.Add('blobPath',LeaveAttachment."Blob Path");
+
+                                AppliedLeaveObj.Add('eTag',LeaveAttachment."E-Tag");
+
+                                AttachmentsArray.Add(AppliedLeaveObj);
+
+                            until LeaveAttachment.Next() = 0;
+
                         LeaveObj.Add('Attachments', AttachmentsArray);
+
 
                         RequestsArray.Add(LeaveObj);
 
