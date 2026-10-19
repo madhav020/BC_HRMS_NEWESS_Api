@@ -17,35 +17,76 @@ codeunit 70101 "WebMobile Ess Api"
         exit(GetSuccessResponse(Employee));
     end;
 
-    local procedure FindEmployee(var Employee: Record "D01 HR Employee"; LoginId: Text): Boolean
+    // local procedure FindEmployee(var Employee: Record "D01 HR Employee"; LoginId: Text): Boolean
+    // var
+    //     CleanLoginId: Text;
+    //     CleanMobile: Text;
+    // begin
+
+    //     CleanLoginId := NormalizeMobile(LoginId);
+    //     Employee.Reset();
+    //     Employee.SetRange("D01 No.", LoginId);
+    //     if Employee.FindFirst() then
+    //         exit(true);
+
+    //     Employee.Reset();
+    //     if Employee.FindSet() then begin
+    //         repeat
+    //             CleanMobile := NormalizeMobile(Employee."D01 Mobile Phone No.");
+
+    //             if CleanMobile = CleanLoginId then
+    //                 exit(true);
+    //         until Employee.Next() = 0;
+    //     end;
+
+    //     Employee.Reset();
+    //     Employee.SetRange("D01 E-Mail", LoginId);
+    //     if Employee.FindFirst() then
+    //         exit(true);
+
+    //     exit(false);
+    // end;
+
+    local procedure FindEmployee(
+        var Employee: Record "D01 HR Employee";
+        LoginId: Text
+    ): Boolean
     var
         CleanLoginId: Text;
         CleanMobile: Text;
     begin
+       
+        if StrLen(LoginId) <= MaxStrLen(Employee."D01 No.") then begin
+            Employee.Reset();
+            Employee.SetRange("D01 No.", LoginId);
 
-        CleanLoginId := NormalizeMobile(LoginId);
-        Employee.Reset();
-        Employee.SetRange("D01 No.", LoginId);
-        if Employee.FindFirst() then
-            exit(true);
-
-        Employee.Reset();
-        if Employee.FindSet() then begin
-            repeat
-                CleanMobile := NormalizeMobile(Employee."D01 Mobile Phone No.");
-
-                if CleanMobile = CleanLoginId then
-                    exit(true);
-            until Employee.Next() = 0;
+            if Employee.FindFirst() then
+                exit(true);
         end;
 
         Employee.Reset();
         Employee.SetRange("D01 E-Mail", LoginId);
+
         if Employee.FindFirst() then
             exit(true);
 
+        CleanLoginId := NormalizeMobile(LoginId);
+        Employee.Reset();
+
+        if Employee.FindSet() then
+            repeat
+                CleanMobile := NormalizeMobile(
+                    Employee."D01 Mobile Phone No.");
+
+                if (CleanMobile <> '') and
+                   (CleanMobile = CleanLoginId)
+                then
+                    exit(true);
+            until Employee.Next() = 0;
+
         exit(false);
     end;
+
 
     local procedure GetSuccessResponse(Employee: Record "D01 HR Employee"): Text
     var
@@ -155,7 +196,7 @@ codeunit 70101 "WebMobile Ess Api"
         exit(MobileNo);
     end;
 
-    local procedure StoreUserDevice(EmpNo: Code[20]; EmpID: Code[20]; DeviceId: Text; DeviceName: Text)
+    local procedure StoreUserDevice(EmpNo: Code[20]; EmpID: Code[50]; DeviceId: Text; DeviceName: Text)
     var
         UserDevice: Record "D01 HR User Device";
 
@@ -302,7 +343,6 @@ codeunit 70101 "WebMobile Ess Api"
         EmployeeObj.Add('UAN Number', Employee."D01 UAN No");
         EmployeeObj.Add('PF number', Employee."D01 PF No.");
         EmployeeObj.Add('ESIC Number', Employee."D01 ESI No.");
-        EmployeeObj.Add('Job Title', Employee."D01 Job Title");
 
 
         // Convert object to token
@@ -478,13 +518,9 @@ codeunit 70101 "WebMobile Ess Api"
             Error('Start Date cannot be greater than End Date.');
 
         if ProcessLeaveRequest(EmployeeNo, LeaveCode, Reason, StartDate, EndDate, LeaveDetailsArray) then begin
-            ResponseObj.Add('success', true);
-            ResponseToken := ResponseObj.AsToken();
             exit(ApiHelper.CreateResponse(true, 'Leave Request created and sent for approval successfully.', 'data', ResponseToken));
         end else begin
             RollbackLeaveRequest(HRLeaveRequest."D01 No.");
-            Clear(ResponseObj);
-            ResponseToken := ResponseObj.AsToken();
             exit(ApiHelper.CreateResponse(false, GetLastErrorText(), 'data', ResponseToken));
         end;
     end;
@@ -2051,7 +2087,7 @@ codeunit 70101 "WebMobile Ess Api"
         Clear(DataToken);
 
         if EmployeeNo = '' then
-            exit(ApiHelper.CreateResponse(false,'Employee No. is required.','',DataToken));
+            exit(ApiHelper.CreateResponse(false, 'Employee No. is required.', '', DataToken));
 
         HelpdeskTicket.Reset();
 
@@ -2063,39 +2099,39 @@ codeunit 70101 "WebMobile Ess Api"
 
                     Clear(TicketObj);
 
-                    TicketObj.Add('ticketNo',HelpdeskTicket."D01 Ticket No.");
+                    TicketObj.Add('ticketNo', HelpdeskTicket."D01 Ticket No.");
 
-                    TicketObj.Add('ticketDate',Format( HelpdeskTicket."D01 Ticket Date",0,'<Year4>-<Month,2>-<Day,2>'));
+                    TicketObj.Add('ticketDate', Format(HelpdeskTicket."D01 Ticket Date", 0, '<Year4>-<Month,2>-<Day,2>'));
 
-                    TicketObj.Add('employeeNo',HelpdeskTicket."D01 Employee No.");
+                    TicketObj.Add('employeeNo', HelpdeskTicket."D01 Employee No.");
 
-                    TicketObj.Add('employeeName',HelpdeskTicket."D01 Employee Name");
+                    TicketObj.Add('employeeName', HelpdeskTicket."D01 Employee Name");
 
-                    TicketObj.Add('categoryCode',HelpdeskTicket."D01 Code");
+                    TicketObj.Add('categoryCode', HelpdeskTicket."D01 Code");
 
-                    TicketObj.Add('description',HelpdeskTicket."D01 Description");
+                    TicketObj.Add('description', HelpdeskTicket."D01 Description");
 
-                    TicketObj.Add('ticketDueDate',Format(HelpdeskTicket."D01 Ticket Due Date",0,'<Year4>-<Month,2>-<Day,2>'));
+                    TicketObj.Add('ticketDueDate', Format(HelpdeskTicket."D01 Ticket Due Date", 0, '<Year4>-<Month,2>-<Day,2>'));
 
-                    TicketObj.Add('assistanceRequired',HelpdeskTicket."D01 Assistance Required");
+                    TicketObj.Add('assistanceRequired', HelpdeskTicket."D01 Assistance Required");
 
-                    TicketObj.Add('status',Format(HelpdeskTicket."D01 Status"));
+                    TicketObj.Add('status', Format(HelpdeskTicket."D01 Status"));
 
-                    TicketObj.Add('ticketAssignedTo',HelpdeskTicket."D01 Ticket Assigned To");
+                    TicketObj.Add('ticketAssignedTo', HelpdeskTicket."D01 Ticket Assigned To");
 
-                    TicketObj.Add('ticketAssignedToName',HelpdeskTicket."D01 Ticket Assigned To Name");
+                    TicketObj.Add('ticketAssignedToName', HelpdeskTicket."D01 Ticket Assigned To Name");
 
-                    TicketObj.Add('ticketReassignedTo',HelpdeskTicket."D01 Ticket Reassigned To");
+                    TicketObj.Add('ticketReassignedTo', HelpdeskTicket."D01 Ticket Reassigned To");
 
-                    TicketObj.Add('ticketReassignedToName',HelpdeskTicket."D01 Ticket Reassigned To Name");
+                    TicketObj.Add('ticketReassignedToName', HelpdeskTicket."D01 Ticket Reassigned To Name");
 
-                    TicketObj.Add('ticketReassignedComment',HelpdeskTicket."D01 Ticket Reassigned Comment");
+                    TicketObj.Add('ticketReassignedComment', HelpdeskTicket."D01 Ticket Reassigned Comment");
 
-                    TicketObj.Add('ticketResolvedBy',HelpdeskTicket."D01 Ticket Resolved By");
+                    TicketObj.Add('ticketResolvedBy', HelpdeskTicket."D01 Ticket Resolved By");
 
-                    TicketObj.Add('ticketResolvedByName',HelpdeskTicket."D01 Ticket Resolved By Name");
+                    TicketObj.Add('ticketResolvedByName', HelpdeskTicket."D01 Ticket Resolved By Name");
 
-                    TicketObj.Add('ticketResolutionComments',HelpdeskTicket."D01 Ticket Resolution Comments");
+                    TicketObj.Add('ticketResolutionComments', HelpdeskTicket."D01 Ticket Resolution Comments");
 
                     TicketArray.Add(TicketObj);
                 end;
@@ -2105,13 +2141,13 @@ codeunit 70101 "WebMobile Ess Api"
             if TicketArray.Count > 0 then begin
                 DataToken := TicketArray.AsToken();
 
-                exit(ApiHelper.CreateResponse(true,'Assigned helpdesk tickets fetched successfully.','tickets',DataToken));
+                exit(ApiHelper.CreateResponse(true, 'Assigned helpdesk tickets fetched successfully.', 'tickets', DataToken));
             end;
         end;
 
         Clear(DataToken);
 
-        exit(ApiHelper.CreateResponse(false,'No helpdesk tickets assigned to or reassigned to this employee were found.','',DataToken));
+        exit(ApiHelper.CreateResponse(false, 'No helpdesk tickets assigned to or reassigned to this employee were found.', '', DataToken));
     end;
 
     procedure GetEmployeeAttendance(EmployeeNo: Code[20]; StartDate: Date; EndDate: Date): Text
@@ -2159,7 +2195,19 @@ codeunit 70101 "WebMobile Ess Api"
 
                 AttendanceObj.Add('halfDay', Format(DailyTimesheet."D01 Half Day"));
 
+                AttendanceObj.Add('Shift', DailyTimesheet."D01 Shift Code");
+
                 AttendanceObj.Add('leaveCode', DailyTimesheet."D01 Leave Code");
+
+                AttendanceObj.Add('Presence', DailyTimesheet."D01 Presence");
+
+                AttendanceObj.Add('Absence', DailyTimesheet."D01 Absence");
+
+                AttendanceObj.Add('Leave', DailyTimesheet."D01 Leave");
+
+                AttendanceObj.Add('Weekly Off', DailyTimesheet."D01 Weekly Off");
+
+                AttendanceObj.Add('Holiday', DailyTimesheet."D01 Holiday");
 
                 AttendanceArray.Add(AttendanceObj);
 
@@ -2670,94 +2718,217 @@ codeunit 70101 "WebMobile Ess Api"
         exit(Format(DataToken));
     end;
 
+    // procedure GetReporteeAttendaceRegularizationReqs(EmployeeNo: Code[20]) ResponseText: Text
+    // var
+    //     Employee: Record "D01 HR Employee";
+    //     TimesheetRegularization: Record "D01 HR TimesheetRegularization";
+
+    //     ApiHelper: Codeunit "D01 Api Helper";
+
+    //     DataObj: JsonObject;
+    //     ReporteeObj: JsonObject;
+    //     RegularizationObj: JsonObject;
+
+    //     ReporteesArray: JsonArray;
+    //     RegularizationRequestsArray: JsonArray;
+
+    //     DataToken: JsonToken;
+    //     HasReporteeRequest: Boolean;
+    // begin
+    //     // Check Manager Employee
+    //     Employee.Reset();
+    //     Employee.SetRange("D01 No.", EmployeeNo);
+
+    //     if not Employee.FindFirst() then
+    //         exit(ApiHelper.CreateResponse(false, 'Employee not found.', '', DataToken));
+
+    //     // Get Reportees
+    //     Employee.Reset();
+    //     Employee.SetRange("D01 Reporting Manager", EmployeeNo);
+
+    //     if Employee.FindSet() then begin
+    //         repeat
+    //             Clear(ReporteeObj);
+    //             Clear(RegularizationRequestsArray);
+
+    //             // Get only Pending Approval requests
+    //             TimesheetRegularization.Reset();
+    //             TimesheetRegularization.SetRange("D01 Employee No.", Employee."D01 No.");
+
+    //             TimesheetRegularization.SetRange("D01 Status", TimesheetRegularization."D01 Status"::"Pending Approval");
+
+    //             if TimesheetRegularization.FindSet() then begin
+
+    //                 HasReporteeRequest := true;
+
+    //                 ReporteeObj.Add('employeeNo', Employee."D01 No.");
+
+    //                 ReporteeObj.Add('employeeName', Employee."D01 Full Name");
+
+    //                 repeat
+    //                     Clear(RegularizationObj);
+
+    //                     RegularizationObj.Add('No', TimesheetRegularization."D01 No.");
+
+    //                     RegularizationObj.Add('DocumentType', Format(TimesheetRegularization."D01 Document Type"));
+
+    //                     RegularizationObj.Add('TimesheetDate', Format(TimesheetRegularization."D01 Timesheet Date", 0, 9));
+
+    //                     RegularizationObj.Add('InTime', Format(TimesheetRegularization."D01 In Time", 0, 9));
+
+    //                     RegularizationObj.Add('OutTime', Format(TimesheetRegularization."D01 Out Time", 0, 9));
+
+    //                     RegularizationObj.Add('Status', Format(TimesheetRegularization."D01 Status"));
+
+    //                     RegularizationObj.Add('Reason', TimesheetRegularization."D01 Reason");
+
+    //                     RegularizationRequestsArray.Add(RegularizationObj);
+
+    //                 until TimesheetRegularization.Next() = 0;
+
+    //                 ReporteeObj.Add('RegularizationRequests', RegularizationRequestsArray);
+
+    //                 ReporteesArray.Add(ReporteeObj);
+
+    //             end;
+
+    //         until Employee.Next() = 0;
+    //     end;
+
+    //     // Response
+    //     DataObj.Add('ManagerNo', EmployeeNo);
+
+    //     DataObj.Add('Reportees', ReporteesArray);
+
+    //     DataToken := DataObj.AsToken();
+
+    //     if HasReporteeRequest then begin
+    //         exit(ApiHelper.CreateResponse(true, 'Reportee attendance regularization requests fetched successfully.', 'data', DataToken));
+    //     end else begin
+    //         exit(ApiHelper.CreateResponse(true, 'No Pending Attendance Regularization Requests found for Reportees.', 'data', DataToken));
+    //     end;
+    // end;
     procedure GetReporteeAttendaceRegularizationReqs(EmployeeNo: Code[20]) ResponseText: Text
     var
         Employee: Record "D01 HR Employee";
         TimesheetRegularization: Record "D01 HR TimesheetRegularization";
-
         ApiHelper: Codeunit "D01 Api Helper";
 
-        DataObj: JsonObject;
-        ReporteeObj: JsonObject;
         RegularizationObj: JsonObject;
-
-        ReporteesArray: JsonArray;
-        RegularizationRequestsArray: JsonArray;
-
+        RequestsArray: JsonArray;
         DataToken: JsonToken;
+
         HasReporteeRequest: Boolean;
     begin
-        // Check Manager Employee
+
         Employee.Reset();
         Employee.SetRange("D01 No.", EmployeeNo);
 
         if not Employee.FindFirst() then
             exit(ApiHelper.CreateResponse(false, 'Employee not found.', '', DataToken));
 
-        // Get Reportees
         Employee.Reset();
         Employee.SetRange("D01 Reporting Manager", EmployeeNo);
 
         if Employee.FindSet() then begin
             repeat
-                Clear(ReporteeObj);
-                Clear(RegularizationRequestsArray);
 
-                // Get only Pending Approval requests
                 TimesheetRegularization.Reset();
                 TimesheetRegularization.SetRange("D01 Employee No.", Employee."D01 No.");
 
                 TimesheetRegularization.SetRange("D01 Status", TimesheetRegularization."D01 Status"::"Pending Approval");
 
                 if TimesheetRegularization.FindSet() then begin
-
                     HasReporteeRequest := true;
-
-                    ReporteeObj.Add('employeeNo', Employee."D01 No.");
-
-                    ReporteeObj.Add('employeeName', Employee."D01 Full Name");
 
                     repeat
                         Clear(RegularizationObj);
 
-                        RegularizationObj.Add('No', TimesheetRegularization."D01 No.");
+                        RegularizationObj.Add(
+                            'No',
+                            TimesheetRegularization."D01 No."
+                        );
 
-                        RegularizationObj.Add('DocumentType', Format(TimesheetRegularization."D01 Document Type"));
+                        RegularizationObj.Add(
+                            'employeeNo',
+                            Employee."D01 No."
+                        );
 
-                        RegularizationObj.Add('TimesheetDate', Format(TimesheetRegularization."D01 Timesheet Date", 0, 9));
+                        RegularizationObj.Add(
+                            'employeeName',
+                            Employee."D01 Full Name"
+                        );
 
-                        RegularizationObj.Add('InTime', Format(TimesheetRegularization."D01 In Time", 0, 9));
+                        RegularizationObj.Add(
+                            'DocumentType',
+                            Format(TimesheetRegularization."D01 Document Type")
+                        );
 
-                        RegularizationObj.Add('OutTime', Format(TimesheetRegularization."D01 Out Time", 0, 9));
+                        RegularizationObj.Add(
+                            'TimesheetDate',
+                            Format(
+                                TimesheetRegularization."D01 Timesheet Date",
+                                0,
+                                9
+                            )
+                        );
 
-                        RegularizationObj.Add('Status', Format(TimesheetRegularization."D01 Status"));
+                        RegularizationObj.Add(
+                            'InTime',
+                            Format(
+                                TimesheetRegularization."D01 In Time",
+                                0,
+                                9
+                            )
+                        );
 
-                        RegularizationObj.Add('Reason', TimesheetRegularization."D01 Reason");
+                        RegularizationObj.Add(
+                            'OutTime',
+                            Format(
+                                TimesheetRegularization."D01 Out Time",
+                                0,
+                                9
+                            )
+                        );
 
-                        RegularizationRequestsArray.Add(RegularizationObj);
+                        RegularizationObj.Add(
+                            'Status',
+                            Format(TimesheetRegularization."D01 Status")
+                        );
+
+                        RegularizationObj.Add(
+                            'Reason',
+                            TimesheetRegularization."D01 Reason"
+                        );
+
+                        RequestsArray.Add(RegularizationObj);
 
                     until TimesheetRegularization.Next() = 0;
-
-                    ReporteeObj.Add('RegularizationRequests', RegularizationRequestsArray);
-
-                    ReporteesArray.Add(ReporteeObj);
-
                 end;
 
             until Employee.Next() = 0;
         end;
 
-        // Response
-        DataObj.Add('ManagerNo', EmployeeNo);
-
-        DataObj.Add('Reportees', ReporteesArray);
-
-        DataToken := DataObj.AsToken();
+        DataToken := RequestsArray.AsToken();
 
         if HasReporteeRequest then begin
-            exit(ApiHelper.CreateResponse(true, 'Reportee attendance regularization requests fetched successfully.', 'data', DataToken));
+            exit(
+                ApiHelper.CreateResponse(
+                    true,
+                    'Reportee attendance regularization requests fetched successfully.',
+                    'requests',
+                    DataToken
+                )
+            );
         end else begin
-            exit(ApiHelper.CreateResponse(true, 'No Pending Attendance Regularization Requests found for Reportees.', 'data', DataToken));
+            exit(
+                ApiHelper.CreateResponse(
+                    true,
+                    'No Pending Attendance Regularization Requests found for Reportees.',
+                    'requests',
+                    DataToken
+                )
+            );
         end;
     end;
 
@@ -2900,5 +3071,1160 @@ codeunit 70101 "WebMobile Ess Api"
         exit(ApiHelper.CreateResponse(true, StrSubstNo('Attendance regularization %1 successfully.', Status), '', DataToken));
     end;
 
+    local procedure AddEmployeeField(
+    var DataArray: JsonArray;
+    FieldName: Text;
+    FieldType: Text;
+    IsEditable: Boolean;
+    Label: Text;
+    Hint: Text;
+    Value: JsonToken;
+    Options: JsonArray)
+    var
+        FieldObj: JsonObject;
+    begin
+        Clear(FieldObj);
 
+        FieldObj.Add('fieldName', FieldName);
+        FieldObj.Add('type', FieldType);
+        FieldObj.Add('isEditable', IsEditable);
+        FieldObj.Add('label', Label);
+        FieldObj.Add('hint', Hint);
+        FieldObj.Add('value', Value);
+        FieldObj.Add('options', Options);
+
+        DataArray.Add(FieldObj);
+    end;
+
+    local procedure CreateTextToken(Value: Text): JsonToken
+    var
+        Token: JsonToken;
+        JsonValue: JsonValue;
+    begin
+        JsonValue.SetValue(Value);
+        Token := JsonValue.AsToken();
+
+        exit(Token);
+    end;
+
+    procedure Login_Config(ApiEndpoint: Text; EmployeeNo: Code[20]): Text
+    var
+        Employee: Record "D01 HR Employee";
+        Department: Record "D01 HR Departments";
+        ReportingManager: Record "D01 HR Employee";
+        ApprovingManager: Record "D01 HR Employee";
+        ApiHelper: codeunit "D01 Api Helper";
+
+        DataToken: JsonToken;
+        DataArray: JsonArray;
+        Options: JsonArray;
+        ValueToken: JsonToken;
+
+    begin
+
+        if ApiEndpoint <> 'WebMobileEssApi_LoginUser' then
+            exit(ApiHelper.CreateResponse(false, 'Invalid API Endpoint: ' + ApiEndpoint, '', DataToken));
+
+        if not Employee.Get(EmployeeNo) then
+            exit(ApiHelper.CreateResponse(false, 'Employee not found: ' + EmployeeNo, '', DataToken));
+
+
+        // Employee ID
+        Clear(Options);
+        ValueToken := CreateTextToken(Employee."D01 No.");
+
+        AddEmployeeField(
+            DataArray,
+            'EmployeeID',
+            'Code',
+            false,
+            'Employee ID',
+            'Unique identification number of the employee.',
+            ValueToken,
+            Options
+        );
+
+
+        // First Name
+
+        Clear(Options);
+        ValueToken := CreateTextToken(Employee."D01 First Name");
+
+        AddEmployeeField(
+            DataArray,
+            'FirstName',
+            'Text',
+            false,
+            'First Name',
+            'First name of the employee.',
+            ValueToken,
+            Options
+        );
+
+
+        // Middle Name
+
+        Clear(Options);
+        ValueToken := CreateTextToken(Employee."D01 Middle Name");
+
+        AddEmployeeField(
+            DataArray,
+            'MiddleName',
+            'Text',
+            false,
+            'Middle Name',
+            'Middle name of the employee.',
+            ValueToken,
+            Options
+        );
+
+
+        // Last Name
+
+        Clear(Options);
+        ValueToken := CreateTextToken(Employee."D01 Last Name");
+
+        AddEmployeeField(
+            DataArray,
+            'LastName',
+            'Text',
+            false,
+            'Last Name',
+            'Last name of the employee.',
+            ValueToken,
+            Options
+        );
+
+
+        // Employee Name
+
+        Clear(Options);
+        ValueToken := CreateTextToken(Employee."D01 Full Name");
+
+        AddEmployeeField(
+            DataArray,
+            'EmployeeName',
+            'Text',
+            false,
+            'Employee Name',
+            'Full name of the employee.',
+            ValueToken,
+            Options
+        );
+
+
+        // Email
+
+        Clear(Options);
+        ValueToken := CreateTextToken(Employee."D01 E-Mail");
+
+        AddEmployeeField(
+            DataArray,
+            'Email',
+            'Text',
+            true,
+            'Email',
+            'Personal email address of the employee.',
+            ValueToken,
+            Options
+        );
+
+
+        // Company Email
+
+        Clear(Options);
+        ValueToken := CreateTextToken(Employee."D01 Company E-Mail");
+
+        AddEmployeeField(
+            DataArray,
+            'Company Email',
+            'Text',
+            false,
+            'Company Email',
+            'Official company email address.',
+            ValueToken,
+            Options
+        );
+
+
+        // Mobile Phone
+
+        Clear(Options);
+        ValueToken := CreateTextToken(Employee."D01 Mobile Phone No.");
+
+        AddEmployeeField(
+            DataArray,
+            'Mobile Phone No.',
+            'Text',
+            true,
+            'Mobile Phone Number',
+            'Mobile phone number of the employee.',
+            ValueToken,
+            Options
+        );
+
+
+        // Phone
+
+        Clear(Options);
+        ValueToken := CreateTextToken(Employee."D01 Phone No.");
+
+        AddEmployeeField(
+            DataArray,
+            'Phone No.',
+            'Text',
+            true,
+            'Phone Number',
+            'Phone number of the employee.',
+            ValueToken,
+            Options
+        );
+
+
+        // Emergency Phone
+
+        Clear(Options);
+        ValueToken := CreateTextToken(Employee."D01 Emergency Phone No.");
+
+        AddEmployeeField(
+            DataArray,
+            'Emergency Phone No.',
+            'Text',
+            true,
+            'Emergency Phone Number',
+            'Emergency contact phone number.',
+            ValueToken,
+            Options
+        );
+
+
+        // Present Address
+
+        Clear(Options);
+        ValueToken := CreateTextToken(Employee."D01 Address");
+
+        AddEmployeeField(
+            DataArray,
+            'PresentAddress',
+            'Text',
+            true,
+            'Present Address',
+            'Current residential address of the employee.',
+            ValueToken,
+            Options
+        );
+
+
+        // Present Address 2
+
+        Clear(Options);
+        ValueToken := CreateTextToken(Employee."D01 Address 2");
+
+        AddEmployeeField(
+            DataArray,
+            'PresentAddress2',
+            'Text',
+            true,
+            'Present Address 2',
+            'Additional present address information.',
+            ValueToken,
+            Options
+        );
+
+
+        // Permanent Address
+
+        Clear(Options);
+        ValueToken := CreateTextToken(Employee."D01 Present  Address");
+
+        AddEmployeeField(
+            DataArray,
+            'PermentAddress',
+            'Text',
+            true,
+            'Permanent Address',
+            'Permanent residential address of the employee.',
+            ValueToken,
+            Options
+        );
+
+
+        // Permanent Address 2
+
+        Clear(Options);
+        ValueToken := CreateTextToken(Employee."D01 Present  Address 2");
+
+        AddEmployeeField(
+            DataArray,
+            'PermentAddress2',
+            'Text',
+            true,
+            'Permanent Address 2',
+            'Additional permanent address information.',
+            ValueToken,
+            Options
+        );
+
+
+        // Country Code
+
+        Clear(Options);
+        ValueToken := CreateTextToken(Employee."D01 Country Code");
+
+        AddEmployeeField(
+            DataArray,
+            'Country Code',
+            'Code',
+            true,
+            'Country',
+            'Country code of the employee.',
+            ValueToken,
+            Options
+        );
+
+
+        // Post Code
+
+        Clear(Options);
+        ValueToken := CreateTextToken(Employee."D01 Post Code");
+
+        AddEmployeeField(
+            DataArray,
+            'Post Code/City',
+            'Code',
+            true,
+            'Post Code',
+            'Postal code of the employee address.',
+            ValueToken,
+            Options
+        );
+
+
+        // City
+
+        Clear(Options);
+        ValueToken := CreateTextToken(Employee."D01 City");
+
+        AddEmployeeField(
+            DataArray,
+            'City',
+            'Text',
+            true,
+            'City',
+            'City of the employee address.',
+            ValueToken,
+            Options
+        );
+
+
+        // State
+
+        Clear(Options);
+        ValueToken := CreateTextToken(Employee."D01 State Code");
+
+        AddEmployeeField(
+            DataArray,
+            'State Code',
+            'Code',
+            true,
+            'State',
+            'State code of the employee address.',
+            ValueToken,
+            Options
+        );
+
+
+        // Employee Status
+
+        Clear(Options);
+        ValueToken := CreateTextToken(Format(Employee."D01 Employee Status"));
+
+        AddEmployeeField(
+            DataArray,
+            'Employee Status',
+            'Enum',
+            false,
+            'Employee Status',
+            'Current employment status of the employee.',
+            ValueToken,
+            Options
+        );
+
+
+        // Employment Date
+
+        Clear(Options);
+        ValueToken := CreateTextToken(
+            Format(Employee."D01 Employment Date", 0, 9)
+        );
+
+        AddEmployeeField(
+            DataArray,
+            'Employment Date',
+            'Date',
+            false,
+            'Employment Date',
+            'Date on which the employee joined the organization.',
+            ValueToken,
+            Options
+        );
+
+
+        // Confirmation Date
+
+        Clear(Options);
+        ValueToken := CreateTextToken(
+            Format(Employee."D01 Confirmation Date", 0, 9)
+        );
+
+        AddEmployeeField(
+            DataArray,
+            'Conformation Date',
+            'Date',
+            false,
+            'Confirmation Date',
+            'Date on which the employee was confirmed.',
+            ValueToken,
+            Options
+        );
+
+
+        // Base Location
+
+        Clear(Options);
+        ValueToken := CreateTextToken(Employee."D01 Base Location");
+
+        AddEmployeeField(
+            DataArray,
+            'Base Location',
+            'Text',
+            false,
+            'Base Location',
+            'Primary work location of the employee.',
+            ValueToken,
+            Options
+        );
+
+
+        // Current Location
+
+        Clear(Options);
+        ValueToken := CreateTextToken(Employee."D01 Current Location");
+
+        AddEmployeeField(
+            DataArray,
+            'Current Location',
+            'Text',
+            false,
+            'Current Location',
+            'Current work location of the employee.',
+            ValueToken,
+            Options
+        );
+
+
+        // Department Code
+
+        Clear(Options);
+        ValueToken := CreateTextToken(Employee."D01 Global Dimension 1 Code");
+
+        AddEmployeeField(
+            DataArray,
+            'Department Code',
+            'Code',
+            false,
+            'Department Code',
+            'Code of the employee department.',
+            ValueToken,
+            Options
+        );
+
+
+        // Department
+
+        Clear(Options);
+        ValueToken := CreateTextToken(Employee."D01 Department");
+
+        AddEmployeeField(
+            DataArray,
+            'Department',
+            'Code',
+            false,
+            'Department',
+            'Department assigned to the employee.',
+            ValueToken,
+            Options
+        );
+
+
+        // Department Description
+
+        Clear(Options);
+
+        if Department.Get(Employee."D01 Department") then
+            ValueToken := CreateTextToken(Department."D01 Description")
+        else
+            ValueToken := CreateTextToken('');
+
+        AddEmployeeField(
+            DataArray,
+            'Department Description',
+            'Text',
+            false,
+            'Department',
+            'Description of the employee department.',
+            ValueToken,
+            Options
+        );
+
+
+        // Sub Department
+
+        Clear(Options);
+        ValueToken := CreateTextToken(Employee."D01 Sub Department");
+
+        AddEmployeeField(
+            DataArray,
+            'Sub Department',
+            'Code',
+            false,
+            'Sub Department',
+            'Sub department assigned to the employee.',
+            ValueToken,
+            Options
+        );
+
+
+        // Sub Department Description
+
+        Clear(Options);
+
+        if Department.Get(Employee."D01 Sub Department") then
+            ValueToken := CreateTextToken(Department."D01 Description")
+        else
+            ValueToken := CreateTextToken('');
+
+        AddEmployeeField(
+            DataArray,
+            'Sub Department Description',
+            'Text',
+            false,
+            'Sub Department',
+            'Description of the employee sub department.',
+            ValueToken,
+            Options
+        );
+
+
+        // Job Title
+
+        Clear(Options);
+        ValueToken := CreateTextToken(Employee."D01 Job Title");
+
+        AddEmployeeField(
+            DataArray,
+            'Job Title',
+            'Text',
+            false,
+            'Job Title',
+            'Job title of the employee.',
+            ValueToken,
+            Options
+        );
+
+
+        // Status
+
+        Clear(Options);
+        ValueToken := CreateTextToken(Format(Employee."D01 Status"));
+
+        AddEmployeeField(
+            DataArray,
+            'Status',
+            'Enum',
+            false,
+            'Status',
+            'Current status of the employee record.',
+            ValueToken,
+            Options
+        );
+
+
+        // Designation
+
+        Clear(Options);
+        ValueToken := CreateTextToken(Employee."D01 Designation");
+
+        AddEmployeeField(
+            DataArray,
+            'Designation',
+            'Text',
+            false,
+            'Designation',
+            'Current designation of the employee.',
+            ValueToken,
+            Options
+        );
+
+
+        // Reporting Manager
+
+        Clear(Options);
+        ValueToken := CreateTextToken(Employee."D01 Reporting Manager");
+
+        AddEmployeeField(
+            DataArray,
+            'Reporting Manager',
+            'Code',
+            false,
+            'Reporting Manager',
+            'Employee number of the reporting manager.',
+            ValueToken,
+            Options
+        );
+
+
+        // Reporting Manager Name
+
+        Clear(Options);
+
+        if ReportingManager.Get(Employee."D01 Reporting Manager") then
+            ValueToken := CreateTextToken(ReportingManager."D01 Full Name")
+        else
+            ValueToken := CreateTextToken('');
+
+        AddEmployeeField(
+            DataArray,
+            'Reporting Manager Name',
+            'Text',
+            false,
+            'Reporting Manager',
+            'Name of the reporting manager.',
+            ValueToken,
+            Options
+        );
+
+
+        // Approving Manager
+
+        Clear(Options);
+        ValueToken := CreateTextToken(Employee."D01 Approving Manager");
+
+        AddEmployeeField(
+            DataArray,
+            'Approving Manager',
+            'Code',
+            false,
+            'Approving Manager',
+            'Employee number of the approving manager.',
+            ValueToken,
+            Options
+        );
+
+
+        // Approving Manager Name
+
+        Clear(Options);
+
+        if ApprovingManager.Get(Employee."D01 Approving Manager") then
+            ValueToken := CreateTextToken(ApprovingManager."D01 Full Name")
+        else
+            ValueToken := CreateTextToken('');
+
+        AddEmployeeField(
+            DataArray,
+            'Approving Manager Name',
+            'Text',
+            false,
+            'Approving Manager',
+            'Name of the approving manager.',
+            ValueToken,
+            Options
+        );
+
+
+        // Employee Type
+
+        Clear(Options);
+        ValueToken := CreateTextToken(Format(Employee."D01 Employee Type"));
+
+        AddEmployeeField(
+            DataArray,
+            'Employee Type',
+            'Enum',
+            false,
+            'Employee Type',
+            'Type of employment of the employee.',
+            ValueToken,
+            Options
+        );
+
+
+        // Highest Qualification
+
+        Clear(Options);
+        ValueToken := CreateTextToken(Employee."D01 Highest Qualification");
+
+        AddEmployeeField(
+            DataArray,
+            'Highest Qualification',
+            'Text',
+            true,
+            'Highest Qualification',
+            'Highest educational qualification of the employee.',
+            ValueToken,
+            Options
+        );
+
+
+        // Father Name
+
+        Clear(Options);
+        ValueToken := CreateTextToken(Employee."D01 Father Name");
+
+        AddEmployeeField(
+            DataArray,
+            'Father Name',
+            'Text',
+            true,
+            'Father Name',
+            'Father name of the employee.',
+            ValueToken,
+            Options
+        );
+
+
+        // Father Occupation
+
+        Clear(Options);
+        ValueToken := CreateTextToken(Employee."D01 Father Occupation");
+
+        AddEmployeeField(
+            DataArray,
+            'Father Occupation',
+            'Text',
+            true,
+            'Father Occupation',
+            'Occupation of the employee father.',
+            ValueToken,
+            Options
+        );
+
+
+        // Mother Name
+
+        Clear(Options);
+        ValueToken := CreateTextToken(Employee."D01 Mother Name");
+
+        AddEmployeeField(
+            DataArray,
+            'Mother Name',
+            'Text',
+            true,
+            'Mother Name',
+            'Mother name of the employee.',
+            ValueToken,
+            Options
+        );
+
+
+        // Gender
+
+        Clear(Options);
+
+        Options.Add('Male');
+        Options.Add('Female');
+        Options.Add('Other');
+
+        ValueToken := CreateTextToken(
+            Format(Employee."D01 Gender")
+        );
+
+        AddEmployeeField(
+            DataArray,
+            'Gender',
+            'Enum',
+            true,
+            'Gender',
+            'Gender of the employee.',
+            ValueToken,
+            Options
+        );
+
+
+        // Birth Date
+
+        Clear(Options);
+        ValueToken := CreateTextToken(
+            Format(Employee."D01 Birth Date", 0, 9)
+        );
+
+        AddEmployeeField(
+            DataArray,
+            'Birth Date',
+            'Date',
+            true,
+            'Birth Date',
+            'Date of birth of the employee.',
+            ValueToken,
+            Options
+        );
+
+
+        // Age
+
+        Clear(Options);
+        ValueToken := CreateTextToken(
+            Format(Employee."D01 Age")
+        );
+
+        AddEmployeeField(
+            DataArray,
+            'Age',
+            'Integer',
+            false,
+            'Age',
+            'Current age of the employee.',
+            ValueToken,
+            Options
+        );
+
+
+        // Marital Status
+
+        Clear(Options);
+
+        ValueToken := CreateTextToken(
+            Format(Employee."D01 Martial status")
+        );
+
+        AddEmployeeField(
+            DataArray,
+            'Marital Status',
+            'Enum',
+            true,
+            'Marital Status',
+            'Marital status of the employee.',
+            ValueToken,
+            Options
+        );
+
+
+        // Spouse Name
+
+        Clear(Options);
+        ValueToken := CreateTextToken(Employee."D01 Spouse Name");
+
+        AddEmployeeField(
+            DataArray,
+            'Spouse Name',
+            'Text',
+            true,
+            'Spouse Name',
+            'Name of the employee spouse.',
+            ValueToken,
+            Options
+        );
+
+
+        // Blood Group
+
+        Clear(Options);
+
+        Options.Add('A+');
+        Options.Add('A-');
+        Options.Add('B+');
+        Options.Add('B-');
+        Options.Add('AB+');
+        Options.Add('AB-');
+        Options.Add('O+');
+        Options.Add('O-');
+
+        ValueToken := CreateTextToken(
+            Format(Employee."D01 Blood Group")
+        );
+
+        AddEmployeeField(
+            DataArray,
+            'Blood Group',
+            'Enum',
+            true,
+            'Blood Group',
+            'Blood group of the employee.',
+            ValueToken,
+            Options
+        );
+
+
+        // Notice Period
+
+        Clear(Options);
+        ValueToken := CreateTextToken(
+            Format(Employee."D01 Notice Period")
+        );
+
+        AddEmployeeField(
+            DataArray,
+            'Notice Period',
+            'Integer',
+            false,
+            'Notice Period',
+            'Notice period applicable to the employee.',
+            ValueToken,
+            Options
+        );
+
+
+        // Bank Name
+
+        Clear(Options);
+        ValueToken := CreateTextToken(Employee."D01 Bank Name");
+
+        AddEmployeeField(
+            DataArray,
+            'Bank Name',
+            'Text',
+            true,
+            'Bank Name',
+            'Name of the employee bank.',
+            ValueToken,
+            Options
+        );
+
+
+        // Bank Branch
+
+        Clear(Options);
+        ValueToken := CreateTextToken(Employee."D01 Bank Branch");
+
+        AddEmployeeField(
+            DataArray,
+            'Bank Branch',
+            'Text',
+            true,
+            'Bank Branch',
+            'Bank branch of the employee.',
+            ValueToken,
+            Options
+        );
+
+
+        // Bank IFSC
+
+        Clear(Options);
+        ValueToken := CreateTextToken(Employee."D01 Bank IFSC No.");
+
+        AddEmployeeField(
+            DataArray,
+            'Bank IFSC No.',
+            'Text',
+            true,
+            'Bank IFSC',
+            'IFSC code of the employee bank account.',
+            ValueToken,
+            Options
+        );
+
+
+        // Aadhar / Bank Account
+
+        Clear(Options);
+        ValueToken := CreateTextToken(Employee."D01 Bank Account No.");
+
+        AddEmployeeField(
+            DataArray,
+            'Aadhar Card Number',
+            'Text',
+            false,
+            'Aadhar Card Number',
+            'Aadhar identification number.',
+            ValueToken,
+            Options
+        );
+
+
+        // PAN
+
+        Clear(Options);
+        ValueToken := CreateTextToken(Employee."D01 Aadhaar Card No.");
+
+        AddEmployeeField(
+            DataArray,
+            'PAN Number',
+            'Text',
+            false,
+            'PAN Number',
+            'Permanent Account Number of the employee.',
+            ValueToken,
+            Options
+        );
+
+
+        // UAN
+
+        Clear(Options);
+        ValueToken := CreateTextToken(Employee."D01 UAN No");
+
+        AddEmployeeField(
+            DataArray,
+            'UAN Number',
+            'Text',
+            false,
+            'UAN Number',
+            'Universal Account Number of the employee.',
+            ValueToken,
+            Options
+        );
+
+
+        // PF Number
+
+        Clear(Options);
+        ValueToken := CreateTextToken(Employee."D01 PF No.");
+
+        AddEmployeeField(
+            DataArray,
+            'PF number',
+            'Text',
+            false,
+            'PF Number',
+            'Provident Fund number of the employee.',
+            ValueToken,
+            Options
+        );
+
+
+        // ESIC
+
+        Clear(Options);
+        ValueToken := CreateTextToken(Employee."D01 ESI No.");
+
+        AddEmployeeField(
+            DataArray,
+            'ESIC Number',
+            'Text',
+            false,
+            'ESIC Number',
+            'ESIC insurance number of the employee.',
+            ValueToken,
+            Options
+        );
+
+
+        // Final Response
+
+
+        DataToken := DataArray.AsToken();
+
+        exit(
+            ApiHelper.CreateResponse(
+                true,
+                'API field information fetched successfully.',
+                'data',
+                DataToken
+            )
+        );
+    end;
+
+    procedure GetAllowedCompanies(): Text
+    var
+        Company: Record Company;
+        AccessControl: Record "Access Control";
+        CompanyArray: JsonArray;
+        CompanyObj: JsonObject;
+        ResponseObj: JsonObject;
+        JsonText: Text;
+        CurrentUserSecurityId: Guid;
+        HasAccess: Boolean;
+    begin
+        CurrentUserSecurityId := UserSecurityId();
+
+        Company.Reset();
+
+        if Company.FindSet() then
+            repeat
+                HasAccess := false;
+
+                AccessControl.Reset();
+                AccessControl.SetRange(
+                    "User Security ID",
+                    CurrentUserSecurityId
+                );
+
+                if AccessControl.FindSet() then
+                    repeat
+                        // Blank Company Name = access to ALL companies
+                        if AccessControl."Company Name" = '' then begin
+                            HasAccess := true;
+                            break;
+                        end;
+
+                        // Company-specific access
+                        if AccessControl."Company Name" = Company.Name then begin
+                            HasAccess := true;
+                            break;
+                        end;
+
+                    until AccessControl.Next() = 0;
+
+                if HasAccess then begin
+                    Clear(CompanyObj);
+
+                    CompanyObj.Add('name', Company.Name);
+                    CompanyObj.Add('displayName', Company."Display Name");
+                    CompanyObj.Add(
+                        'evaluationCompany',
+                        Company."Evaluation Company"
+                    );
+
+                    CompanyArray.Add(CompanyObj);
+                end;
+
+            until Company.Next() = 0;
+
+        ResponseObj.Add('success', true);
+        ResponseObj.Add(
+            'message',
+            'Allowed companies fetched successfully.'
+        );
+        ResponseObj.Add('data', CompanyArray);
+
+        ResponseObj.WriteTo(JsonText);
+
+        exit(JsonText);
+    end;
+
+    procedure GetSupportContacts(): Text
+    var
+        SupportContact: Record "D01 Support Contact Setup";
+        SupportContactObj: JsonObject;
+        SupportContactsArr: JsonArray;
+        DataToken: JsonToken;
+        ResponseText: Text;
+        ApiHelper: Codeunit "D01 Api Helper";
+    begin
+        SupportContact.Reset();
+        SupportContact.SetRange(Active, true);
+
+        if SupportContact.FindSet() then
+            repeat
+                Clear(SupportContactObj);
+
+                SupportContactObj.Add('supportType', SupportContact."Support Type");
+
+                SupportContactObj.Add('email', SupportContact."Support Email");
+
+                SupportContactObj.Add('mobileNo', SupportContact."Mobile No.");
+
+                SupportContactObj.Add('active', SupportContact.Active);
+
+                SupportContactsArr.Add(SupportContactObj);
+            until SupportContact.Next() = 0;
+
+        DataToken := SupportContactsArr.AsToken();
+
+        ResponseText := ApiHelper.CreateResponse(true, 'Support contacts fetched successfully.', 'data', DataToken);
+
+        exit(ResponseText);
+    end;
 }
