@@ -10,15 +10,15 @@ pageextension 70101 "HR Employee EXT" extends "D01 HR Employee"
                 visible = false;
             }
         }
-        addafter("D01 Designation")
-        {
-            field("D01 Designation Description"; Rec."D01 Designation Description")
-            {
-                ApplicationArea = All;
-                visible = false;
-            }
+        // addafter("D01 Designation")
+        // {
+        //     field("D01 Designation Description"; Rec."D01 Designation Description")
+        //     {
+        //         ApplicationArea = All;
+        //         visible = false;
+        //     }
 
-        }
+        // }
         
     }   
 }

@@ -14,11 +14,19 @@
       "id": "57572b95-862d-4a2a-8eaf-d38130aca4fa",
       "name": "Payroll",
       "publisher": "Dhyey Consulting Services Pvt. Ltd.",
-      "version": "1.0.7.8"
-    }],
+      "version": "1.0.8.2"
+    }
+      ,
+  {
+      "id": "8fdb934d-62bc-4b5d-89ca-7f5be6542dd5",
+      "name": "Payroll Extended",
+      "publisher": "DCSPL",
+      "version": "1.0.0.96"
+    }
+  ],
   "screenshots": [],
   "platform": "1.0.0.0",
-  "application": "28.0.0.0",
+  "application": "25.0.0.0",
   "idRanges": [
     {
       "from": 70100,
@@ -30,7 +38,7 @@
     "allowDownloadingSource": true,
     "includeSourceInSymbolFile": true
   },
-  "runtime": "17.0",
+  "runtime": "14.0",
   "features": [
     "NoImplicitWith"
   ]

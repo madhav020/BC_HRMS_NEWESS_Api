@@ -1,3 +1,24 @@
+// {
+//     "version": "0.2.0",
+//     "configurations": [
+//         {
+//             "name": "Microsoft cloud sandbox",
+//             "request": "launch",
+//             "type": "al",
+//             "environmentType": "Sandbox",
+//             "environmentName": "Sandbox1",
+//             "startupObjectId": 22,
+//             "startupObjectType": "Page",
+//             "breakOnError": "All",
+//             "launchBrowser": true,
+//             "enableLongRunningSqlStatements": true,
+//             "enableSqlInformationDebugger": true,
+//             "tenant": "2fb564bb-83dc-487f-941b-3f7b73715573",
+//             "schemaUpdateMode": "Synchronize"
+//         }
+//     ]
+// }
+
 {
     "version": "0.2.0",
     "configurations": [
@@ -6,15 +27,15 @@
             "request": "launch",
             "type": "al",
             "environmentType": "Sandbox",
-            "environmentName": "Sandbox1",
+            "environmentName": "Sandbox",
             "startupObjectId": 22,
             "startupObjectType": "Page",
             "breakOnError": "All",
             "launchBrowser": true,
             "enableLongRunningSqlStatements": true,
             "enableSqlInformationDebugger": true,
-            "tenant": "2fb564bb-83dc-487f-941b-3f7b73715573",
-            "schemaUpdateMode": "ForceSync"
+            "tenant": "ffdefe31-ec1a-445a-8303-b1a05ec6c0b8",
+            "schemaUpdateMode": "Synchronize"
         }
     ]
 }

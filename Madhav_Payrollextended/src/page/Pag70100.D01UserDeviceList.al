@@ -21,25 +21,6 @@ page 70100 "D01 User Device List"
             }
         }
     }
-//     actions
-//     { 
-//         area(Processing)
-//         {
-//         action("Call Login API")
-//         {
-//             ApplicationArea = All;
-//             Caption = 'Call Login API';
-//             Image = Item;
 
-//             trigger OnAction() 
-//             var
-//                 LoginApi: Codeunit "D01 HR Details"; 
-//             begin
-//             LoginApi.Login('E0004','ABC@123')
-//             end;
-
-//         }
-//     }
-// }
 }
 

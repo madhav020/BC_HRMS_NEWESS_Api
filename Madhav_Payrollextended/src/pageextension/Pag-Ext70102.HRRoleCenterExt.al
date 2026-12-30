@@ -14,5 +14,15 @@ pageextension 70102 "HR Role Center  Ext" extends "D01 HR Role Center"
                 RunObject = page "D01 Support Contact Setup";
             }
         }
+        addafter("D01 Support Contact Setup")
+        {
+            action("D01 HR Announcements")
+            {
+                ApplicationArea = All;
+                Caption = 'HR Announcements';
+                Image = Setup;
+                RunObject = page "D01 Announcement Setup";
+            }
+        }
     }
 }

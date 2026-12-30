@@ -15,5 +15,11 @@ permissionset 70100 GeneratedPermission
         page "D01 User Device List"=X,
         tabledata "D01 Leave Attachment"=RIMD,
         table "D01 Leave Attachment"=X,
-        page "D01 Leave Attachment List"=X;
+        page "D01 Leave Attachment List"=X,
+        tabledata "D01 Announcement Setup"=RIMD,
+        table "D01 Announcement Setup"=X,
+        page "D01 Announcement Setup"=X,
+        tabledata "D01 Attandance Reg. Setup"=RIMD,
+        table "D01 Attandance Reg. Setup"=X,
+        page "D01 Attendance Reg. Setup"=X;
 }

@@ -58,6 +58,7 @@ codeunit 70101 "WebMobile Ess Api"
 
         if StrLen(LoginId) <= MaxStrLen(Employee."D01 No.") then begin
             Employee.Reset();
+            Employee.SetRange("D01 Status", Employee."D01 Status"::Active);
             Employee.SetRange("D01 No.", LoginId);
 
             if Employee.FindFirst() then
@@ -66,12 +67,15 @@ codeunit 70101 "WebMobile Ess Api"
 
         Employee.Reset();
         Employee.SetRange("D01 E-Mail", LoginId);
+        Employee.SetRange("D01 Status", Employee."D01 Status"::Active);
 
         if Employee.FindFirst() then
             exit(true);
 
         CleanLoginId := NormalizeMobile(LoginId);
+
         Employee.Reset();
+        Employee.SetRange("D01 Status", Employee."D01 Status"::Active);
 
         if Employee.FindSet() then
             repeat
@@ -270,6 +274,7 @@ codeunit 70101 "WebMobile Ess Api"
 
         // Find employee by Email
         Employee.Reset();
+        Employee.SetRange("D01 Status", Employee."D01 Status"::Active);
         Employee.SetRange("D01 E-Mail", email);
 
         if not Employee.FindFirst() then
@@ -411,81 +416,115 @@ codeunit 70101 "WebMobile Ess Api"
     var
         LeaveHeader: Record "D01 HR Leave Request";
         LeaveLine: Record "D01 HR Leave Request Line";
-
-        // MainObj: JsonObject;
-        LeaveArray: JsonArray;
-        LeaveObj: JsonObject;
         Leavedes: Record "D01 HR Leave";
 
+        LeaveAttachment: Record "D01 Leave Attachment";
+        LeaveLineDetail: Record "D01 HR Leave Request Line Det.";
+
+        LeaveArray: JsonArray;
+        LeaveObj: JsonObject;
+        LeaveDateObj: JsonObject;
+        LeaveDatesArray: JsonArray;
+
+        AppliedLeavesArray: JsonArray;
         AppliedLeaveObj: JsonObject;
+
+        AttachmentsArray: JsonArray;
+        AttachmentObj: JsonObject;
+
         ApiHelper: Codeunit "D01 Api Helper";
         DataToken: JsonToken;
-
     begin
         LeaveHeader.Reset();
         LeaveHeader.SetRange("D01 Employee No.", EmployeeNo);
 
         if LeaveHeader.FindSet() then begin
-
             repeat
                 Clear(LeaveObj);
+                Clear(AppliedLeavesArray);
+                Clear(AttachmentsArray);
 
-                // Header Data
                 LeaveObj.Add('No', LeaveHeader."D01 No.");
-                // LeaveObj.Add('EmployeeNo', LeaveHeader."D01 Employee No.");
-                // LeaveObj.Add('EmployeeName', LeaveHeader."D01 Employee Name");
                 LeaveObj.Add('Status', Format(LeaveHeader."D01 Status"));
-                LeaveObj.Add('DocumentDate', Format(LeaveHeader."D01 Document Date", 0, 9));
+                LeaveObj.Add('DocumentDate', LeaveHeader."D01 Document Date");
+                LeaveObj.Add('reason', LeaveHeader."D01 Reason");
+
                 LeaveHeader.CalcFields("D01 Total Leave");
                 LeaveObj.Add('TotalLeave', LeaveHeader."D01 Total Leave");
 
-                // Line Data
                 LeaveLine.Reset();
                 LeaveLine.SetRange("D01 Document No.", LeaveHeader."D01 No.");
 
                 if LeaveLine.FindSet() then
                     repeat
                         Clear(AppliedLeaveObj);
+
                         LeaveLine.CalcFields("D01 Leave");
+
                         AppliedLeaveObj.Add('LeaveCode', LeaveLine."D01 Leave Code");
+
                         if Leavedes.Get(LeaveLine."D01 Leave Code") then
                             AppliedLeaveObj.Add('Description', Leavedes."D01 Description")
                         else
                             AppliedLeaveObj.Add('Description', '');
-                        // AppliedLeaveObj.Add('Description', LeaveLine."D01 Description");
-                        AppliedLeaveObj.Add('StartDate', Format(LeaveLine."D01 Start Date", 0, 9));
-                        AppliedLeaveObj.Add('EndDate', Format(LeaveLine."D01 End Date", 0, 9));
+
+                        AppliedLeaveObj.Add('StartDate', LeaveLine."D01 Start Date");
+                        AppliedLeaveObj.Add('EndDate', LeaveLine."D01 End Date");
                         AppliedLeaveObj.Add('Leave', LeaveLine."D01 Leave");
+
+                        LeaveLineDetail.Reset();
+                        LeaveLineDetail.SetRange("D01 Document Type", LeaveLine."D01 Document Type");
+                        LeaveLineDetail.SetRange("D01 Document No.", LeaveLine."D01 Document No.");
+                        LeaveLineDetail.SetRange("D01 Document Line No.", LeaveLine."D01 Line No.");
+
+                        if LeaveLineDetail.FindSet() then
+                            repeat
+                                Clear(LeaveDateObj);
+
+                                LeaveDateObj.Add('Date', LeaveLineDetail."D01 Date");
+                                LeaveDateObj.Add('LeaveCode', LeaveLineDetail."D01 Leave Code");
+                                LeaveDateObj.Add('Leave', LeaveLineDetail."D01 Leave");
+                                LeaveDateObj.Add('HalfDay', Format(LeaveLineDetail."D01 Half Day"));
+
+                                LeaveDatesArray.Add(LeaveDateObj);
+                            until LeaveLineDetail.Next() = 0;
+
+                        AppliedLeaveObj.Add('LeaveDates', LeaveDatesArray);
+
+                        AppliedLeavesArray.Add(AppliedLeaveObj);
 
                     until LeaveLine.Next() = 0;
 
-                LeaveObj.Add('AppliedLeaves', AppliedLeaveObj);
+                LeaveObj.Add('AppliedLeaves', AppliedLeavesArray);
+
+                LeaveAttachment.Reset();
+                LeaveAttachment.SetRange("Leave Request No.", LeaveHeader."D01 No.");
+
+                if LeaveAttachment.FindSet() then
+                    repeat
+                        Clear(AttachmentObj);
+
+                        AttachmentObj.Add('entryNo', LeaveAttachment."Entry No.");
+                        AttachmentObj.Add('filename', LeaveAttachment.Filename);
+                        AttachmentObj.Add('contentType', LeaveAttachment."Content Type");
+                        AttachmentObj.Add('fileSizeBytes', LeaveAttachment."File Size Bytes");
+                        AttachmentObj.Add('blobPath', LeaveAttachment."Blob Path");
+                        AttachmentObj.Add('eTag', LeaveAttachment."E-Tag");
+
+                        AttachmentsArray.Add(AttachmentObj);
+                    until LeaveAttachment.Next() = 0;
+
+                LeaveObj.Add('Attachments', AttachmentsArray);
 
                 LeaveArray.Add(LeaveObj);
 
             until LeaveHeader.Next() = 0;
 
-            // MainObj.Add('success', true);
-            // MainObj.Add('message', 'Leave Request fetched successfully');
-            // MainObj.Add('leaveRequests', LeaveArray);
-
-            // Convert Array to JsonToken
             DataToken := LeaveArray.AsToken();
-            exit(ApiHelper.SuccessResponse(
-                'Leave Request fetched successfully',
-                DataToken
-            ));
-
-        end else begin
-            // MainObj.Add('success', false);
-            // MainObj.Add('message', 'No Leave Request found');
-            // MainObj.Add('leaveRequests', LeaveArray);
+            exit(ApiHelper.SuccessResponse('Leave Request fetched successfully', DataToken));
+        end else
             exit(ApiHelper.ErrorResponse('No Leave Request found'));
-        end;
-
-        // MainObj.WriteTo(ResponseText);
     end;
-
     // procedure CreateLeaveRequestWithSendForApproval(
     //     EmployeeNo: Code[20];
     //     LeaveCode: Code[20];
@@ -1348,7 +1387,7 @@ codeunit 70101 "WebMobile Ess Api"
             repeat
                 Clear(HolidayObj);
 
-                HolidayObj.Add('Date', Format(HolidayLine."D01 Date"));
+                HolidayObj.Add('Date', HolidayLine."D01 Date");
                 HolidayObj.Add('Description', HolidayLine."D01 Description");
 
                 HolidayArray.Add(HolidayObj);
@@ -1408,6 +1447,7 @@ codeunit 70101 "WebMobile Ess Api"
     begin
         Employee.Reset();
         Employee.SetRange("D01 No.", EmployeeNo);
+        Employee.SetRange("D01 Status", Employee."D01 Status"::Active);
 
         if not Employee.FindFirst() then
             exit(ApiHelper.ErrorResponse('Employee not found'));
@@ -1473,10 +1513,10 @@ codeunit 70101 "WebMobile Ess Api"
         GeneralObj.Add('copyToPermanentAddress', Employee."D01 Copy to Permanent Address");
         GeneralObj.Add('searchName', Employee."D01 Search Name");
 
-        GeneralObj.Add('employmentDate', Format(Employee."D01 Employment Date"));
+        GeneralObj.Add('employmentDate', Employee."D01 Employment Date");
         GeneralObj.Add('baseLocation', Employee."D01 Base Location");
         GeneralObj.Add('currentLocation', Employee."D01 Current Location");
-        GeneralObj.Add('lastDateModified', Format(Employee."D01 Last Date Modified"));
+        GeneralObj.Add('lastDateModified', Employee."D01 Last Date Modified");
 
         GeneralObj.Add('DepartmentCode', Employee."D01 Global Dimension 1 Code");
         GeneralObj.Add('01 Code', Employee."D01 Global Dimension 2 Code");
@@ -1550,12 +1590,12 @@ codeunit 70101 "WebMobile Ess Api"
     // ==========================================
     local procedure BuildOffBoardingData(Employee: Record "D01 HR Employee"; var OffBoardingObj: JsonObject)
     begin
-        OffBoardingObj.Add('inactiveDate', Format(Employee."D01 Inactive Date"));
+        OffBoardingObj.Add('inactiveDate', Employee."D01 Inactive Date");
         OffBoardingObj.Add('reasonForExit2', Employee."D01 Reason for Exit2");
         OffBoardingObj.Add('fullAndFinalDocNo', Employee."D01 Full And Final Doc. No.");
-        OffBoardingObj.Add('dateOfResignation', Format(Employee."D01 Date of Resignation"));
+        OffBoardingObj.Add('dateOfResignation', Employee."D01 Date of Resignation");
         OffBoardingObj.Add('noticePeriod', Format(Employee."D01 Notice Period"));
-        OffBoardingObj.Add('initiateExitDate', Format(Employee."D01 Initiate Exit date"));
+        OffBoardingObj.Add('initiateExitDate', Employee."D01 Initiate Exit date");
     end;
 
     // ==========================================
@@ -1582,18 +1622,18 @@ codeunit 70101 "WebMobile Ess Api"
         PersonalObj.Add('maritalStatus', Format(Employee."D01 Martial status"));
         PersonalObj.Add('spouseName', Employee."D01 Spouse Name");
 
-        PersonalObj.Add('marriageDate', Format(Employee."D01 Marriage Date"));
+        PersonalObj.Add('marriageDate', Employee."D01 Marriage Date");
         PersonalObj.Add('bloodGroup', Format(Employee."D01 Blood Group"));
 
         PersonalObj.Add('drivingLicenseNo', Employee."D01 Driving License No.");
-        PersonalObj.Add('drivingLicenseIssueDate', Format(Employee."D01 Driving License Issue Date"));
-        PersonalObj.Add('drivingLicenseExpiryDate', Format(Employee."D01 Driving License ExpiryDate"));
+        PersonalObj.Add('drivingLicenseIssueDate', Employee."D01 Driving License Issue Date");
+        PersonalObj.Add('drivingLicenseExpiryDate', Employee."D01 Driving License ExpiryDate");
 
         PersonalObj.Add('licenseIssuedBy', Employee."D01 License Issued By");
 
         PersonalObj.Add('passportNo', Employee."D01 Passport No.");
-        PersonalObj.Add('passportIssueDate', Format(Employee."D01 Passport Issue Date"));
-        PersonalObj.Add('passportExpiryDate', Format(Employee."D01 Passport Expiry Date"));
+        PersonalObj.Add('passportIssueDate', Employee."D01 Passport Issue Date");
+        PersonalObj.Add('passportExpiryDate', Employee."D01 Passport Expiry Date");
 
         PersonalObj.Add('children', Employee."D01 Children");
         PersonalObj.Add('handicap', Employee."D01 Handi Cap");
@@ -1622,8 +1662,8 @@ codeunit 70101 "WebMobile Ess Api"
         StatutoryObj.Add('pfEmployer', Employee."D01 PF Employer");
         StatutoryObj.Add('pfNo', Employee."D01 PF No.");
 
-        StatutoryObj.Add('pfJoiningDate', Format(Employee."D01 PF Joining Date"));
-        StatutoryObj.Add('pfCalcBase', Format(Employee."D01 PF Calc. Base"));
+        StatutoryObj.Add('pfJoiningDate', Employee."D01 PF Joining Date");
+        StatutoryObj.Add('pfCalcBase', format(Employee."D01 PF Calc. Base"));
 
         StatutoryObj.Add('eps', Employee."D01 EPS");
 
@@ -1672,7 +1712,7 @@ codeunit 70101 "WebMobile Ess Api"
                 EmployeeObj.Add('employeeId', Employee."D01 Employee ID");
                 EmployeeObj.Add('fullName', Employee."D01 Full Name");
                 EmployeeObj.Add('reportingManager', Employee."D01 Reporting Manager");
-                EmployeeObj.Add('employmentDate', Format(Employee."D01 Employment Date"));
+                EmployeeObj.Add('employmentDate', Employee."D01 Employment Date");
                 EmployeeObj.Add('gender', Format(Employee."D01 Gender"));
                 EmployeeObj.Add('designation', Employee."D01 Designation");
                 EmployeeObj.Add('designationDescription', Employee."D01 Designation Description");
@@ -1725,8 +1765,8 @@ codeunit 70101 "WebMobile Ess Api"
 
         if EmployeeShift.FindFirst() then begin
             ShiftObj.Add('shiftCode', EmployeeShift."D01 Code");
-            ShiftObj.Add('shiftInTime', Format(EmployeeShift."D01 Shift Start Time"));
-            ShiftObj.Add('shiftOutTime', Format(EmployeeShift."D01 Shift End Time"));
+            ShiftObj.Add('shiftInTime', EmployeeShift."D01 Shift Start Time");
+            ShiftObj.Add('shiftOutTime', EmployeeShift."D01 Shift End Time");
             ShiftObj.Add('ess_mobile_applicable', Employee."D01 ESS Appli.");
         end;
 
@@ -1793,6 +1833,7 @@ codeunit 70101 "WebMobile Ess Api"
     begin
         // Check Employee Master Data
         Employee.Reset();
+        Employee.SetRange("D01 Status", Employee."D01 Status"::Active);
         if not Employee.FindFirst() then
             exit(ApiHelper.CreateResponse(false, 'No employee records found.', '', DataToken));
 
@@ -1928,7 +1969,9 @@ codeunit 70101 "WebMobile Ess Api"
         if EmployeeNo = '' then
             exit(ApiHelper.CreateResponse(false, 'Employee No. is required.', '', DataToken));
 
-        // Get Employee
+        Employee.Reset();
+        Employee.SetRange("D01 Status", Employee."D01 Status"::Active);
+
         if not Employee.Get(EmployeeNo) then
             exit(ApiHelper.CreateResponse(false, 'Employee not found.', '', DataToken));
 
@@ -1941,8 +1984,8 @@ codeunit 70101 "WebMobile Ess Api"
 
         if EmployeeShift.FindFirst() then begin
             ShiftObj.Add('shiftCode', EmployeeShift."D01 Code");
-            ShiftObj.Add('shiftInTime', Format(EmployeeShift."D01 Shift Start Time"));
-            ShiftObj.Add('shiftOutTime', Format(EmployeeShift."D01 Shift End Time"));
+            ShiftObj.Add('shiftInTime', EmployeeShift."D01 Shift Start Time");
+            ShiftObj.Add('shiftOutTime', EmployeeShift."D01 Shift End Time");
             ShiftObj.Add('ess_mobile_applicable', Employee."D01 ESS Appli.");
         end else
             exit(ApiHelper.CreateResponse(false, 'No active shift found.', '', DataToken));
@@ -1982,6 +2025,7 @@ codeunit 70101 "WebMobile Ess Api"
 
         Employee.Reset();
         Employee.SetRange("D01 No.", EmployeeNo);
+        Employee.SetRange("D01 Status", Employee."D01 Status"::Active);
 
         if not Employee.FindFirst() then
             exit(ApiHelper.CreateResponse(false, 'Employee not found.', '', DataToken));
@@ -2833,10 +2877,14 @@ codeunit 70101 "WebMobile Ess Api"
         DataToken: JsonToken;
         HasReporteeLeaveRequest: Boolean;
         LeaveAttachment: Record "D01 Leave Attachment";
+        LeaveLineDetail: Record "D01 HR Leave Request Line Det.";
+        LeaveDateObj: JsonObject;
+        LeaveDatesArray: JsonArray;
     begin
 
         // Check Manager Employee
         Employee.Reset();
+        Employee.SetRange("D01 Status", Employee."D01 Status"::Active);
         Employee.SetRange("D01 No.", EmployeeNo);
 
         if not Employee.FindFirst() then
@@ -2844,6 +2892,7 @@ codeunit 70101 "WebMobile Ess Api"
 
         // Get Reportees
         Employee.Reset();
+        Employee.SetRange("D01 Status", Employee."D01 Status"::Active);
         Employee.SetRange("D01 Reporting Manager", EmployeeNo);
 
         if Employee.FindSet() then begin
@@ -2905,6 +2954,25 @@ codeunit 70101 "WebMobile Ess Api"
 
                                 AppliedLeaveObj.Add('Leave', LeaveLine."D01 Leave");
 
+                                LeaveLineDetail.Reset();
+                                LeaveLineDetail.SetRange("D01 Document Type", LeaveLine."D01 Document Type");
+                                LeaveLineDetail.SetRange("D01 Document No.", LeaveLine."D01 Document No.");
+                                LeaveLineDetail.SetRange("D01 Document Line No.", LeaveLine."D01 Line No.");
+
+                                if LeaveLineDetail.FindSet() then
+                                    repeat
+                                        Clear(LeaveDateObj);
+
+                                        LeaveDateObj.Add('Date', Format(LeaveLineDetail."D01 Date", 0, 9));
+                                        LeaveDateObj.Add('LeaveCode', LeaveLineDetail."D01 Leave Code");
+                                        LeaveDateObj.Add('Leave', LeaveLineDetail."D01 Leave");
+                                        LeaveDateObj.Add('HalfDay', Format(LeaveLineDetail."D01 Half Day"));
+
+                                        LeaveDatesArray.Add(LeaveDateObj);
+                                    until LeaveLineDetail.Next() = 0;
+
+                                AppliedLeaveObj.Add('LeaveDates', LeaveDatesArray);
+
                                 AppliedLeavesArray.Add(AppliedLeaveObj);
 
                             until LeaveLine.Next() = 0;
@@ -2915,23 +2983,23 @@ codeunit 70101 "WebMobile Ess Api"
                         Clear(AttachmentsArray);
 
                         LeaveAttachment.Reset();
-                        LeaveAttachment.SetRange("Leave Request No.",LeaveHeader."D01 No.");
+                        LeaveAttachment.SetRange("Leave Request No.", LeaveHeader."D01 No.");
 
                         if LeaveAttachment.FindSet() then
                             repeat
                                 Clear(AppliedLeaveObj);
 
-                                AppliedLeaveObj.Add('entryNo',LeaveAttachment."Entry No.");
+                                AppliedLeaveObj.Add('entryNo', LeaveAttachment."Entry No.");
 
-                                AppliedLeaveObj.Add('filename',LeaveAttachment.Filename);
+                                AppliedLeaveObj.Add('filename', LeaveAttachment.Filename);
 
-                                AppliedLeaveObj.Add('contentType',LeaveAttachment."Content Type");
+                                AppliedLeaveObj.Add('contentType', LeaveAttachment."Content Type");
 
-                                AppliedLeaveObj.Add('fileSizeBytes',LeaveAttachment."File Size Bytes");
+                                AppliedLeaveObj.Add('fileSizeBytes', LeaveAttachment."File Size Bytes");
 
-                                AppliedLeaveObj.Add('blobPath',LeaveAttachment."Blob Path");
+                                AppliedLeaveObj.Add('blobPath', LeaveAttachment."Blob Path");
 
-                                AppliedLeaveObj.Add('eTag',LeaveAttachment."E-Tag");
+                                AppliedLeaveObj.Add('eTag', LeaveAttachment."E-Tag");
 
                                 AttachmentsArray.Add(AppliedLeaveObj);
 
@@ -3068,12 +3136,14 @@ codeunit 70101 "WebMobile Ess Api"
     begin
 
         Employee.Reset();
+        Employee.SetRange("D01 Status", Employee."D01 Status"::Active);
         Employee.SetRange("D01 No.", EmployeeNo);
 
         if not Employee.FindFirst() then
             exit(ApiHelper.CreateResponse(false, 'Employee not found.', '', DataToken));
 
         Employee.Reset();
+        Employee.SetRange("D01 Status", Employee."D01 Status"::Active);
         Employee.SetRange("D01 Reporting Manager", EmployeeNo);
 
         if Employee.FindSet() then begin
@@ -4473,4 +4543,765 @@ codeunit 70101 "WebMobile Ess Api"
 
         exit(ResponseText);
     end;
+
+    procedure GenerateSalarySlip(empno: Code[20]; yearcode: Code[20]; periodcode: Code[20]): Text
+    var
+        TempBlob: Codeunit "Temp Blob";
+        OutStr: OutStream;
+        RecRef: RecordRef;
+        Base64EncodedString: Text;
+        InStream: InStream;
+        Base64: Codeunit "Base64 Convert";
+        HRSalaryLine: Record "D01 HR Salary Line";
+        HRPayrollPriod: Record "D01 HR Payroll Period Line";
+        ApiHelper: Codeunit "D01 Api Helper";
+        DataObj: JsonObject;
+        DataToken: JsonToken;
+        ResponseText: Text;
+    begin
+        HRSalaryLine.Reset();
+        HRSalaryLine.SetRange("D01 Employee No.", empno);
+        HRSalaryLine.SetRange("D01 Year Code", yearcode);
+        HRSalaryLine.SetRange("D01 Period Code", periodcode);
+        HRSalaryLine.SetRange(
+            "D01 Document Status",
+            HRSalaryLine."D01 Document Status"::Posted);
+
+        if HRSalaryLine.FindFirst() then begin
+            HRSalaryLine.SetRecFilter();
+            RecRef.GetTable(HRSalaryLine);
+
+            TempBlob.CreateOutStream(OutStr);
+            Report.SaveAs(Report::"D01 HR Employee Salary Slip", '', ReportFormat::Pdf, OutStr, RecRef);
+
+            TempBlob.CreateInStream(InStream);
+            Base64EncodedString := Base64.ToBase64(InStream);
+
+            DataObj.Add('fileData', Base64EncodedString);
+            DataObj.WriteTo(ResponseText);
+            DataToken.ReadFrom(ResponseText);
+
+            exit(ApiHelper.SuccessResponse('Salary slip generated successfully.', DataToken));
+        end else begin
+            HRPayrollPriod.Reset();
+            HRPayrollPriod.SetRange("D01 Period Code", periodcode);
+
+            if HRPayrollPriod.FindFirst() then
+                exit(
+                    ApiHelper.ErrorResponse(StrSubstNo('Salary not processed for the month (%1) %2', periodcode, HRPayrollPriod."D01 Name")))
+            else
+                exit(
+                    ApiHelper.ErrorResponse(StrSubstNo('Salary not processed for the month (%1).', periodcode)));
+        end;
+    end;
+
+    procedure GetPayrollPeriodList(EmployeeNo: Code[20]): Text
+    var
+        PayrollPeriod: Record "D01 HR Payroll Period";
+        HREmployee: Record "D01 HR Employee";
+        ApiHelper: Codeunit "D01 Api Helper";
+        DataObj: JsonObject;
+        DataArray: JsonArray;
+        DataToken: JsonToken;
+        FirstEmploymentDate: Date;
+    begin
+
+        HREmployee.Reset();
+        HREmployee.SetRange("D01 Status", HREmployee."D01 Status"::Active);
+        HREmployee.SetRange("D01 No.", EmployeeNo);
+
+        if not HREmployee.FindFirst() then
+            exit(ApiHelper.ErrorResponse('Employee does not exist.'));
+
+        FirstEmploymentDate := HREmployee."D01 Employment Date";
+
+        if FirstEmploymentDate = 0D then
+            exit(ApiHelper.ErrorResponse('Employment Date is not available for this employee.'));
+
+        PayrollPeriod.Reset();
+        PayrollPeriod.SetRange("D01 Year Type", PayrollPeriod."D01 Year Type"::"Financial Year");
+
+        PayrollPeriod.SetFilter("D01 Ending Date", '>=%1', FirstEmploymentDate);
+
+        if PayrollPeriod.FindSet() then
+            repeat
+                Clear(DataObj);
+
+                DataObj.Add('yearCode', PayrollPeriod."D01 Year Code");
+                DataObj.Add('yearcodedescription', PayrollPeriod."D01 Name");
+
+                DataArray.Add(DataObj);
+
+            until PayrollPeriod.Next() = 0;
+
+        DataToken := DataArray.AsToken();
+
+        exit(ApiHelper.SuccessResponse(
+            'Payroll periods retrieved successfully.',
+            DataToken
+        ));
+    end;
+
+    procedure GetSalaryOrderByEmployeeNo(EmployeeNo: Code[20]): Text
+    var
+        SalaryLine: Record "D01 HR Salary Line";
+        DataObj: JsonObject;
+        DataArray: JsonArray;
+        DataToken: JsonToken;
+        ResponseText: Text;
+        ApiHelper: Codeunit "D01 Api Helper";
+    begin
+        if EmployeeNo = '' then
+            exit(ApiHelper.CreateResponse(false, 'Employee No. is required.', '', DataToken));
+
+        SalaryLine.Reset();
+        SalaryLine.SetRange("D01 Employee No.", EmployeeNo);
+
+        if SalaryLine.FindSet() then begin
+            repeat
+                Clear(DataObj);
+
+                DataObj.Add('documentNo', SalaryLine."D01 Document No.");
+                DataObj.Add('employeeNo', SalaryLine."D01 Employee No.");
+                DataObj.Add('employeeName', SalaryLine."D01 Employee Name");
+                DataObj.Add('yearCode', SalaryLine."D01 Year Code");
+                DataObj.Add('periodCode', SalaryLine."D01 Period Code");
+                DataObj.Add('status', Format(SalaryLine."D01 Document Status"));
+
+                DataArray.Add(DataObj);
+            until SalaryLine.Next() = 0;
+
+            DataArray.WriteTo(ResponseText);
+            DataToken.ReadFrom(ResponseText);
+
+            exit(ApiHelper.CreateResponse(
+                true,
+                'Salary Order details retrieved successfully.',
+                'data',
+                DataToken));
+        end else begin
+            Clear(DataArray);
+            DataArray.WriteTo(ResponseText);
+            DataToken.ReadFrom(ResponseText);
+
+            exit(ApiHelper.CreateResponse(
+                false,
+                'No Salary Order details found for this Employee No.',
+                'data',
+                DataToken));
+        end;
+    end;
+
+    procedure GetSalaryStructure(EmployeeNo: Code[20]; EffectiveDate: Date): Text
+    var
+        EmployeeGrade: Record "D01 HR Employee Grade";
+        Gross: Record "D01 HR Employee CTC Gross";
+        Deduction: Record "D01 HR Employee CTC Deduction";
+        Benefits: Record "D01 HR Employee CTC Benefits";
+        ApiHelper: Codeunit "D01 Api Helper";
+
+        ResponseData: JsonObject;
+        SalarySummary: JsonObject;
+        ComponentJson: JsonObject;
+
+        GrossArray: JsonArray;
+        DeductionArray: JsonArray;
+        BenefitsArray: JsonArray;
+
+        DataToken: JsonToken;
+        GradeFound: Boolean;
+
+        SelectedStructureCode: Code[20];
+        SelectedEffectiveDate: Date;
+        ResponseText: Text;
+
+        YearlyGross: Decimal;
+        MonthlyGross: Decimal;
+
+        YearlyDeduction: Decimal;
+        MonthlyDeduction: Decimal;
+
+        YearlyBenefits: Decimal;
+        MonthlyBenefits: Decimal;
+
+        YearlyNetTakeHome: Decimal;
+        MonthlyNetTakeHome: Decimal;
+
+        YearlyCTC: Decimal;
+        MonthlyCTC: Decimal;
+    begin
+
+        EmployeeGrade.Reset();
+        EmployeeGrade.SetRange("D01 Employee No.", EmployeeNo);
+        EmployeeGrade.SetRange("D01 Status", EmployeeGrade."D01 Status"::Released);
+        EmployeeGrade.SetFilter("D01 Effective Date", '..%1', EffectiveDate);
+        EmployeeGrade.SetCurrentKey("D01 Employee No.", "D01 Effective Date");
+
+        if EmployeeGrade.FindLast() then begin
+            GradeFound := true;
+            SelectedStructureCode := EmployeeGrade."D01 Code";
+            SelectedEffectiveDate := EmployeeGrade."D01 Effective Date";
+        end;
+
+        if not GradeFound then begin
+            exit(
+                ApiHelper.CreateResponse(false, StrSubstNo('No released grade found for Employee No. %1 on Effective Date %2.', EmployeeNo, EffectiveDate), '', DataToken));
+        end;
+
+        YearlyGross := EmployeeGrade."D01 New Annual Gross";
+        MonthlyGross := Round(YearlyGross / 12, 0.01);
+
+        EmployeeGrade.CalcFields("D01 Deductions", "D01 Benefit");
+        YearlyDeduction := EmployeeGrade."D01 Deductions";
+        MonthlyDeduction := Round(YearlyDeduction / 12, 0.01);
+
+        YearlyBenefits := EmployeeGrade."D01 Benefit";
+        MonthlyBenefits := Round(YearlyBenefits / 12, 0.01);
+
+        YearlyNetTakeHome := YearlyGross - YearlyDeduction;
+        MonthlyNetTakeHome := MonthlyGross - MonthlyDeduction;
+
+        YearlyCTC := YearlyGross + YearlyBenefits;
+        MonthlyCTC := MonthlyGross + MonthlyBenefits;
+
+        Gross.Reset();
+        Gross.SetRange("D01 Employee No", EmployeeNo);
+        Gross.SetRange("D01 CTC Structure Code", SelectedStructureCode);
+        Gross.SetRange("D01 Effective Date", SelectedEffectiveDate);
+
+        if Gross.FindSet() then
+            repeat
+                ComponentJson := GetComponentJson(
+                    Gross."D01 Code",
+                    Gross."D01 Description",
+                    Gross."D01 Calculation Amount",
+                    Gross."D01 Calculation Amount Monthly");
+
+                GrossArray.Add(ComponentJson);
+            until Gross.Next() = 0;
+
+        Deduction.Reset();
+        Deduction.SetRange("D01 Employee No", EmployeeNo);
+        Deduction.SetRange("D01 CTC Structure Code", SelectedStructureCode);
+        Deduction.SetRange("D01 Effective Date", SelectedEffectiveDate);
+
+        if Deduction.FindSet() then
+            repeat
+                ComponentJson := GetComponentJson(
+                    Deduction."D01 Code",
+                    Deduction."D01 Description",
+                    Deduction."D01 Calculation Amount",
+                    Deduction."D01 Calculation Amount Monthly");
+
+                DeductionArray.Add(ComponentJson);
+            until Deduction.Next() = 0;
+
+        Benefits.Reset();
+        Benefits.SetRange("D01 Employee No", EmployeeNo);
+        Benefits.SetRange("D01 CTC Structure Code", SelectedStructureCode);
+        Benefits.SetRange("D01 Effective Date", SelectedEffectiveDate);
+
+        if Benefits.FindSet() then
+            repeat
+                ComponentJson := GetComponentJson(
+                    Benefits."D01 Code",
+                    Benefits."D01 Description",
+                    Benefits."D01 Calculation Amount",
+                    Benefits."D01 Calculation Amount Monthly");
+
+                BenefitsArray.Add(ComponentJson);
+            until Benefits.Next() = 0;
+
+        SalarySummary.Add('yearlyGross', YearlyGross);
+        SalarySummary.Add('monthlyGross', MonthlyGross);
+
+        SalarySummary.Add('yearlyDeduction', YearlyDeduction);
+        SalarySummary.Add('monthlyDeduction', MonthlyDeduction);
+
+        SalarySummary.Add('yearlyBenefits', YearlyBenefits);
+        SalarySummary.Add('monthlyBenefits', MonthlyBenefits);
+
+        SalarySummary.Add('yearlyNetTakeHome', YearlyNetTakeHome);
+        SalarySummary.Add('monthlyNetTakeHome', MonthlyNetTakeHome);
+
+        SalarySummary.Add('yearlyCTC', YearlyCTC);
+        SalarySummary.Add('monthlyCTC', MonthlyCTC);
+
+        ResponseData.Add('employeeNo', EmployeeNo);
+        ResponseData.Add('effectiveDate', SelectedEffectiveDate);
+        ResponseData.Add('gradeCode', SelectedStructureCode);
+
+        ResponseData.Add('salarySummary', SalarySummary);
+
+        ResponseData.Add('gross', GrossArray);
+        ResponseData.Add('deductions', DeductionArray);
+        ResponseData.Add('benefits', BenefitsArray);
+
+        ResponseData.WriteTo(ResponseText);
+        DataToken.ReadFrom(ResponseText);
+
+        exit(ApiHelper.CreateResponse(true, 'Salary structure fetched successfully.', 'data', DataToken));
+    end;
+
+
+    local procedure GetComponentJson(
+        ComponentCode: Code[20];
+        ComponentDescription: Text[100];
+        CalculationAmount: Decimal;
+        CalculationAmountMonthly: Decimal): JsonObject
+    var
+        ComponentJson: JsonObject;
+    begin
+        ComponentJson.Add('code', ComponentCode);
+        ComponentJson.Add('description', ComponentDescription);
+        ComponentJson.Add('calculationAmount', CalculationAmount);
+        ComponentJson.Add('calculationAmountMonthly', CalculationAmountMonthly);
+
+        exit(ComponentJson);
+    end;
+
+    procedure GetReleasedGradeEffectiveDates(EmployeeNo: Code[20]): Text
+    var
+        EmployeeGrade: Record "D01 HR Employee Grade";
+        ApiHelper: Codeunit "D01 Api Helper";
+
+        EffectiveDatesArray: JsonArray;
+        EffectiveDateJson: JsonObject;
+
+        DataToken: JsonToken;
+        ResponseText: Text;
+    begin
+        EmployeeGrade.Reset();
+        EmployeeGrade.SetRange("D01 Employee No.", EmployeeNo);
+        EmployeeGrade.SetRange("D01 Status", EmployeeGrade."D01 Status"::Released);
+        EmployeeGrade.SetCurrentKey("D01 Employee No.", "D01 Effective Date");
+
+        if EmployeeGrade.FindSet() then
+            repeat
+                Clear(EffectiveDateJson);
+
+                EffectiveDateJson.Add('code', EmployeeGrade."D01 Code");
+                EffectiveDateJson.Add('effectiveDate', EmployeeGrade."D01 Effective Date");
+
+                EffectiveDatesArray.Add(EffectiveDateJson);
+            until EmployeeGrade.Next() = 0;
+
+        EffectiveDatesArray.WriteTo(ResponseText);
+        DataToken.ReadFrom(ResponseText);
+
+        exit(ApiHelper.CreateResponse(true, 'Released grade effective dates fetched successfully.', 'data', DataToken));
+    end;
+
+    procedure GetIncomeTaxDetails(EmployeeNo: Code[20]): Text
+    var
+        IncomeTaxProjector: Record "D01 HR Income Tax Projector";
+        IncomeTaxLine: Record "D01 HR Income Tax Prjctr. Line";
+        ApiHelper: Codeunit "D01 Api Helper";
+
+        ResponseData: JsonObject;
+        SalaryBreakdown: JsonObject;
+        OtherIncome: JsonObject;
+        TaxableIncome: JsonObject;
+        TaxComputation: JsonObject;
+        PaymentStatus: JsonObject;
+        IncomeRangeArray: JsonArray;
+        IncomeRangeJson: JsonObject;
+
+        DataToken: JsonToken;
+        ResponseText: Text;
+        AssessmentYear: Code[20];
+    begin
+
+        IncomeTaxProjector.Reset();
+        IncomeTaxProjector.SetRange("D01 Employee No.", EmployeeNo);
+
+        if not IncomeTaxProjector.FindFirst() then
+            exit(ApiHelper.CreateResponse(false, StrSubstNo('Income Tax Projector not found for Employee No. %1.', EmployeeNo), '', DataToken));
+
+        AssessmentYear := IncomeTaxProjector."D01 Assessment Year";
+
+        SalaryBreakdown.Add('loanPerquisite', IncomeTaxProjector."D01 Yearly Perquisite");
+
+        SalaryBreakdown.Add('taxablePerquisite', IncomeTaxProjector."D01 Taxable Perquisite");
+
+        SalaryBreakdown.Add('totalSalaryIncome', IncomeTaxProjector."D01 Total Income");
+
+        SalaryBreakdown.Add('hraExemption', IncomeTaxProjector."D01 HRA Exemption");
+
+        SalaryBreakdown.Add('netSalary', IncomeTaxProjector."D01 Net salary");
+
+        SalaryBreakdown.Add('standardDeduction', IncomeTaxProjector."D01 Standard Deduction");
+
+        SalaryBreakdown.Add('ptDeduction', IncomeTaxProjector."D01 PT Deduction");
+
+        SalaryBreakdown.Add('taxableSalaryIncome', IncomeTaxProjector."D01 Taxable Salary Income");
+
+        OtherIncome.Add('incomeFromHouseProperty', IncomeTaxProjector.D01TotalIncomeFrmHouseProperty);
+
+        OtherIncome.Add('incomeFromOtherSources', IncomeTaxProjector.D01TotalIncomeFromOtherSources);
+
+        OtherIncome.Add('totalOtherIncome', IncomeTaxProjector."D01 Total Other Income");
+
+        OtherIncome.Add('extraIncomeYearly', IncomeTaxProjector."D01 Extra Income(Yearly Comp)");
+
+        TaxableIncome.Add('grossTotalIncome', IncomeTaxProjector."D01 Gross Total Income");
+
+        TaxableIncome.Add('acceptedDeclaration', IncomeTaxProjector."D01 Total Amount Accepted");
+
+        TaxableIncome.Add('taxableIncome', IncomeTaxProjector."D01 Taxable Income");
+
+        TaxComputation.Add('taxOnIncome', IncomeTaxProjector."D01 Tax on Income");
+
+        TaxComputation.Add('rebate87A', IncomeTaxProjector."D01 Rebate u/s 87A");
+
+        TaxComputation.Add('taxAfterRebate', IncomeTaxProjector."D01 Tax On Income After Rebate");
+
+        TaxComputation.Add('surchargeAmount', IncomeTaxProjector."D01 Surcharge Amount");
+
+        TaxComputation.Add('educationCess', IncomeTaxProjector."D01 Education Cess");
+
+        TaxComputation.Add('annualTaxLiability', IncomeTaxProjector."D01 Annual Tax Liability");
+
+        PaymentStatus.Add('annualTaxLiability', IncomeTaxProjector."D01 Annual Tax Liability");
+
+        PaymentStatus.Add('taxPaid', IncomeTaxProjector."D01 Tax Paid");
+
+        PaymentStatus.Add('pendingTaxLiability', IncomeTaxProjector."D01 Pending Tax Liability");
+
+        PaymentStatus.Add('pendingMonths', IncomeTaxProjector."D01 Pending Months");
+
+        PaymentStatus.Add('monthlyLiability', IncomeTaxProjector."D01 Pending Months Liability");
+
+        IncomeTaxLine.Reset();
+        IncomeTaxLine.SetRange("D01 Employee No", EmployeeNo);
+        IncomeTaxLine.SetRange("D01 Assessment Year", AssessmentYear);
+        IncomeTaxLine.SetCurrentKey("D01 Assessment Year", "D01 Employee No", "D01 Line No.");
+
+        if IncomeTaxLine.FindSet() then
+            repeat
+                Clear(IncomeRangeJson);
+
+                IncomeRangeJson.Add('periodCode', IncomeTaxLine."D01 Period Code");
+
+                IncomeRangeJson.Add('periodName', IncomeTaxLine."D01 Period Name");
+
+                IncomeRangeJson.Add('earnedstatus', Format(IncomeTaxLine."D01 Get Earned Status"));
+
+                IncomeRangeJson.Add('previousgrossSalary', IncomeTaxLine."D01 Gross Salary");
+
+                IncomeRangeJson.Add('earnedGross', IncomeTaxLine."D01 Get Earned Gross");
+
+                IncomeRangeJson.Add('variablePay', IncomeTaxLine."D01 Variable Pay");
+
+                IncomeRangeJson.Add('variablePayOneTime', IncomeTaxLine."D01 Variable Pay(One Time)");
+
+                IncomeRangeJson.Add('projectedIncome', IncomeTaxLine."D01 Projected Income");
+
+                IncomeRangeJson.Add('tax', IncomeTaxLine."D01 Tax");
+
+                IncomeRangeJson.Add('taxOneTime', IncomeTaxLine."D01 Tax(One Time)");
+
+                IncomeRangeJson.Add('tdsPaid', IncomeTaxLine."D01 TDS Paid");
+
+                IncomeRangeArray.Add(IncomeRangeJson);
+
+            until IncomeTaxLine.Next() = 0;
+
+
+        ResponseData.Add('employeeNo', IncomeTaxProjector."D01 Employee No.");
+
+        ResponseData.Add('employeeName', IncomeTaxProjector."D01 Employee Name");
+
+        ResponseData.Add('financialYear', AssessmentYear);
+
+        ResponseData.Add('salaryBreakdown', SalaryBreakdown);
+
+        ResponseData.Add('otherIncome', OtherIncome);
+
+        ResponseData.Add('taxableIncome', TaxableIncome);
+
+        ResponseData.Add('taxComputation', TaxComputation);
+
+        ResponseData.Add('paymentStatus', PaymentStatus);
+
+        ResponseData.Add('incomeRange', IncomeRangeArray);
+
+        ResponseData.WriteTo(ResponseText);
+        DataToken.ReadFrom(ResponseText);
+
+        exit(ApiHelper.CreateResponse(true, 'Income tax details fetched successfully.', 'data', DataToken));
+    end;
+
+    procedure GetEmployeeIncomeTaxYears(EmployeeNo: Code[20]): Text
+    var
+        IncomeTaxProjector: Record "D01 HR Income Tax Projector";
+        JsonObject: JsonObject;
+        JsonArray: JsonArray;
+        YearObject: JsonObject;
+        ResultJson: Text;
+    begin
+        // Filter Income Tax Projector by Employee No.
+        IncomeTaxProjector.Reset();
+        IncomeTaxProjector.SetRange("D01 Employee No.", EmployeeNo);
+
+        if IncomeTaxProjector.FindSet() then begin
+            repeat
+                Clear(YearObject);
+
+                YearObject.Add('assessmentYear', IncomeTaxProjector."D01 Assessment Year");
+
+                JsonArray.Add(YearObject);
+
+            until IncomeTaxProjector.Next() = 0;
+        end;
+
+        JsonObject.Add('success', true);
+        JsonObject.Add('employeeNo', EmployeeNo);
+        JsonObject.Add('data', JsonArray);
+
+        JsonObject.WriteTo(ResultJson);
+
+        exit(ResultJson);
+    end;
+
+    procedure GetActiveAnnouncements(): Text
+    var
+        AnnouncementRec: Record "D01 Announcement Setup";
+        ApiHelper: Codeunit "D01 Api Helper";
+        MessagesArray: JsonArray;
+        MessageObj: JsonObject;
+    begin
+        AnnouncementRec.Reset();
+        AnnouncementRec.SetFilter("D01 Announcement Date", '>=%1', Today());
+
+        if AnnouncementRec.FindSet() then begin
+            repeat
+                Clear(MessageObj);
+                MessageObj.Add('message', AnnouncementRec."D01 Message");
+                MessagesArray.Add(MessageObj);
+            until AnnouncementRec.Next() = 0;
+
+            exit(ApiHelper.CreateResponse(true, 'Active announcements fetched successfully.', 'announcements', MessagesArray.AsToken()));
+        end else
+            exit(ApiHelper.CreateResponse(false, 'No active announcements found.', '', MessagesArray.AsToken()));
+    end;
+
+    procedure GetArchivedLeaveRequests(EmployeeNo: Code[20]) ResponseText: Text
+    var
+        Employee: Record "D01 HR Employee";
+        LeaveHeader: Record "D01 HR Leave Request";
+        LeaveLine: Record "D01 HR Leave Request Line";
+        Leavedes: Record "D01 HR Leave";
+        ApiHelper: Codeunit "D01 Api Helper";
+        ResponseObj: JsonObject;
+        LeaveObj: JsonObject;
+        AppliedLeaveObj: JsonObject;
+        RequestsArray: JsonArray;
+        AppliedLeavesArray: JsonArray;
+        AttachmentsArray: JsonArray;
+        DataToken: JsonToken;
+        HasArchivedLeaveRequest: Boolean;
+        LeaveAttachment: Record "D01 Leave Attachment";
+        LeaveLineDetail: Record "D01 HR Leave Request Line Det.";
+        LeaveDateObj: JsonObject;
+        LeaveDatesArray: JsonArray;
+    begin
+
+        Employee.Reset();
+        Employee.SetRange("D01 Status", Employee."D01 Status"::Active);
+        Employee.SetRange("D01 No.", EmployeeNo);
+
+        if not Employee.FindFirst() then
+            exit(ApiHelper.CreateResponse(false, 'Employee not found.', '', DataToken));
+
+        // Get Reportees
+        Employee.Reset();
+        Employee.SetRange("D01 Status", Employee."D01 Status"::Active);
+        Employee.SetRange("D01 Reporting Manager", EmployeeNo);
+
+        if Employee.FindSet() then begin
+            repeat
+
+                LeaveHeader.Reset();
+                LeaveHeader.SetRange("D01 Employee No.", Employee."D01 No.");
+                LeaveHeader.SetFilter("D01 Status", '%1|%2', LeaveHeader."D01 Status"::Approved, LeaveHeader."D01 Status"::Rejected);
+
+                if LeaveHeader.FindSet() then begin
+                    HasArchivedLeaveRequest := true;
+
+                    repeat
+
+                        Clear(LeaveObj);
+                        Clear(AppliedLeavesArray);
+                        Clear(AttachmentsArray);
+
+                        LeaveObj.Add('No', LeaveHeader."D01 No.");
+                        LeaveObj.Add('employeeNo', Employee."D01 No.");
+                        LeaveObj.Add('employeeName', Employee."D01 Full Name");
+                        LeaveObj.Add('Status', Format(LeaveHeader."D01 Status"));
+                        LeaveObj.Add('DocumentDate', Format(LeaveHeader."D01 Document Date", 0, 9));
+
+                        LeaveHeader.CalcFields("D01 Total Leave");
+                        LeaveObj.Add('TotalLeave', LeaveHeader."D01 Total Leave");
+
+                        LeaveLine.Reset();
+                        LeaveLine.SetRange("D01 Document No.", LeaveHeader."D01 No.");
+
+                        if LeaveLine.FindSet() then begin
+                            repeat
+
+                                Clear(AppliedLeaveObj);
+                                Clear(LeaveDatesArray);
+
+                                LeaveLine.CalcFields("D01 Leave");
+                                LeaveLine.CalcFields("D01 Reason");
+
+                                AppliedLeaveObj.Add('LeaveCode', LeaveLine."D01 Leave Code");
+
+                                if Leavedes.Get(LeaveLine."D01 Leave Code") then
+                                    AppliedLeaveObj.Add('Description', Leavedes."D01 Description")
+                                else
+                                    AppliedLeaveObj.Add('Description', '');
+
+                                AppliedLeaveObj.Add('StartDate', Format(LeaveLine."D01 Start Date", 0, 9));
+                                AppliedLeaveObj.Add('EndDate', Format(LeaveLine."D01 End Date", 0, 9));
+                                AppliedLeaveObj.Add('Reason', LeaveLine."D01 Reason");
+                                AppliedLeaveObj.Add('Leave', LeaveLine."D01 Leave");
+
+                                LeaveLineDetail.Reset();
+                                LeaveLineDetail.SetRange("D01 Document Type", LeaveLine."D01 Document Type");
+                                LeaveLineDetail.SetRange("D01 Document No.", LeaveLine."D01 Document No.");
+                                LeaveLineDetail.SetRange("D01 Document Line No.", LeaveLine."D01 Line No.");
+
+                                if LeaveLineDetail.FindSet() then
+                                    repeat
+                                        Clear(LeaveDateObj);
+
+                                        LeaveDateObj.Add('Date', Format(LeaveLineDetail."D01 Date", 0, 9));
+                                        LeaveDateObj.Add('LeaveCode', LeaveLineDetail."D01 Leave Code");
+                                        LeaveDateObj.Add('Leave', LeaveLineDetail."D01 Leave");
+                                        LeaveDateObj.Add('HalfDay', Format(LeaveLineDetail."D01 Half Day"));
+
+                                        LeaveDatesArray.Add(LeaveDateObj);
+                                    until LeaveLineDetail.Next() = 0;
+
+                                AppliedLeaveObj.Add('LeaveDates', LeaveDatesArray);
+                                AppliedLeavesArray.Add(AppliedLeaveObj);
+
+                            until LeaveLine.Next() = 0;
+                        end;
+
+                        LeaveObj.Add('AppliedLeaves', AppliedLeavesArray);
+
+                        Clear(AttachmentsArray);
+
+                        LeaveAttachment.Reset();
+                        LeaveAttachment.SetRange("Leave Request No.", LeaveHeader."D01 No.");
+
+                        if LeaveAttachment.FindSet() then
+                            repeat
+                                Clear(AppliedLeaveObj);
+
+                                AppliedLeaveObj.Add('entryNo', LeaveAttachment."Entry No.");
+                                AppliedLeaveObj.Add('filename', LeaveAttachment.Filename);
+                                AppliedLeaveObj.Add('contentType', LeaveAttachment."Content Type");
+                                AppliedLeaveObj.Add('fileSizeBytes', LeaveAttachment."File Size Bytes");
+                                AppliedLeaveObj.Add('blobPath', LeaveAttachment."Blob Path");
+                                AppliedLeaveObj.Add('eTag', LeaveAttachment."E-Tag");
+
+                                AttachmentsArray.Add(AppliedLeaveObj);
+                            until LeaveAttachment.Next() = 0;
+
+                        LeaveObj.Add('Attachments', AttachmentsArray);
+                        RequestsArray.Add(LeaveObj);
+
+                    until LeaveHeader.Next() = 0;
+                end;
+
+            until Employee.Next() = 0;
+        end;
+
+        ResponseObj.Add('success', true);
+
+        if HasArchivedLeaveRequest then
+            ResponseObj.Add('message', 'Archived leave requests fetched successfully.')
+        else
+            ResponseObj.Add('message', 'No Archived Leave Requests found for Reportees.');
+
+        ResponseObj.Add('requests', RequestsArray);
+
+        DataToken := ResponseObj.AsToken();
+
+        exit(Format(DataToken));
+    end;
+
+    procedure GetCurrentMonthLeaveCount(employeeNo: Code[20]; monthStartDate: Date; monthEndDate: Date): Text
+    var
+        LeaveHeader: Record "D01 HR Leave Request";
+        LeaveLine: Record "D01 HR Leave Request Line";
+        AppliedRequestCount: Integer;
+        TotalLeaveDays: Decimal;
+        ResponseJson: JsonObject;
+        ResultText: Text;
+    begin
+        if employeeNo = '' then
+            Error('employeeNo parameter is required.');
+
+        if (monthStartDate = 0D) or (monthEndDate = 0D) then
+            Error('Both monthStartDate and monthEndDate are required.');
+
+        if monthStartDate > monthEndDate then
+            Error('monthStartDate cannot be greater than monthEndDate.');
+
+        LeaveHeader.Reset();
+        LeaveHeader.SetRange("D01 Employee No.", employeeNo); // Verify exact Employee No. field name
+        // LeaveHeader.SetFilter("D01 Status", '<>%1', LeaveHeader."D01 Status"::Canceled);
+        LeaveHeader.SetFilter("D01 Status", '%1|%2', LeaveHeader."D01 Status"::Approved, LeaveHeader."D01 Status"::"Pending Approval");
+
+        if LeaveHeader.FindSet() then
+            repeat
+                LeaveLine.Reset();
+                LeaveLine.SetRange("D01 Document No.", LeaveHeader."D01 No.");
+
+                LeaveLine.SetFilter("D01 Start Date", '<=%1', monthEndDate);
+                LeaveLine.SetFilter("D01 End Date", '>=%1', monthStartDate);
+
+                if LeaveLine.FindSet() then begin
+                    AppliedRequestCount += 1;
+                    repeat
+                        LeaveLine.CalcFields("D01 Leave");
+                        TotalLeaveDays += LeaveLine."D01 Leave";
+                    until LeaveLine.Next() = 0;
+                end;
+            until LeaveHeader.Next() = 0;
+
+        // ResponseJson.Add('employeeNo', employeeNo);
+        // ResponseJson.Add('monthStartDate', monthStartDate);
+        // ResponseJson.Add('monthEndDate', monthEndDate);
+        // ResponseJson.Add('appliedRequestCount', AppliedRequestCount);
+        ResponseJson.Add('totalLeaveDays', TotalLeaveDays);
+
+        ResponseJson.WriteTo(ResultText);
+        exit(ResultText);
+    end;
+
+    procedure GetRegularizationTypes(): Text
+    var
+        AttRegSetup: Record "D01 Attandance Reg. Setup";
+        ResultArray: JsonArray;
+        EmptyToken: JsonToken;
+        ApiHelper: Codeunit "D01 Api Helper";
+    begin
+        Clear(ResultArray);
+
+        if not AttRegSetup.FindSet() then
+            exit(ApiHelper.CreateResponse(false, 'No regularization types found.', '', EmptyToken));
+
+        repeat
+            ResultArray.Add(Format(AttRegSetup."Regularization Type"));
+        until AttRegSetup.Next() = 0;
+
+        exit(ApiHelper.CreateResponse(true, 'Regularization types fetched successfully.', 'data', ResultArray.AsToken()));
+    end;
+
 }
